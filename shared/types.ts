@@ -1,0 +1,142 @@
+// Arena — ortak veri tipleri (istemci + ileride sunucu aynı tanımı kullanır)
+
+export type Rarity = 'normal' | 'ender' | 'destansi' | 'efsanevi' | 'ozel';
+export type CardKind = 'animal' | 'spell';
+export type TargetMode = 'nearest' | 'building' | 'weakest';
+export type RaidTargetMode = 'nearest' | 'defense' | 'resource';
+export type ThemeId = 'meadow' | 'wheat' | 'forest' | 'snow' | 'kingdom';
+
+export type AbilityDef =
+  | { id: 'ramHorn'; name: string; desc: string; every: number; mult: number }
+  | { id: 'charge'; name: string; desc: string; dist: number; mult: number }
+  | { id: 'stomp'; name: string; desc: string; radius: number; splashMult: number }
+  | { id: 'ranged'; name: string; desc: string }
+  | { id: 'stunFirst'; name: string; desc: string; stun: number }
+  | { id: 'healAura'; name: string; desc: string; radius: number; hps: number }
+  | { id: 'splashSlow'; name: string; desc: string; radius: number; splashMult: number; slow: number; slowSec: number }
+  | { id: 'backstab'; name: string; desc: string; hpFrac: number; mult: number }
+  | { id: 'rage'; name: string; desc: string; hpFrac: number; aspd: number };
+
+export type SpellFx = 'heal' | 'lightning' | 'haste' | 'shield' | 'poison' | 'freeze';
+export interface SpellDef {
+  fx: SpellFx; radius: number; duration: number; value: number;
+  tick?: number; slow?: number; buildingMult?: number; text: string;
+}
+
+interface CardBase {
+  id: string; name: string; rarity: Rarity; role: string; cost: number;
+  unlockRegion: number; color: string; desc: string;
+}
+export interface AnimalDef extends CardBase {
+  kind: 'animal';
+  hp: number; dmg: number; atkInterval: number; range: number; speed: number; radius: number;
+  target: TargetMode; raidTarget: RaidTargetMode; projSpeed?: number; ability: AbilityDef;
+}
+export interface SpellCardDef extends CardBase { kind: 'spell'; spell: SpellDef }
+export type CardDef = AnimalDef | SpellCardDef;
+
+export type BuildingKind =
+  | 'barn' | 'shelter' | 'camp' | 'goldfield' | 'storage' | 'lab' | 'tower' | 'fence' | 'board' | 'clanhouse';
+
+export interface BuildingLevelDef {
+  cost: number; time: number; hp: number;
+  perHour?: number; capacity?: number; protectPct?: number;
+  dmg?: number; atkInterval?: number; range?: number;
+}
+export interface BuildingDef {
+  id: BuildingKind; name: string; w: number; d: number; maxLevel: number; role: string; desc: string;
+  levels: BuildingLevelDef[];
+  limits?: Record<string, number[]>;
+  maxLevelByBarn?: Record<string, number[]>;
+}
+
+export interface RegionDef { id: number; name: string; theme: ThemeId; minTrophies: number; desc: string }
+
+export interface ChestDef {
+  id: string; name: string; unlockSec: number; rolls: number; spellChance: number;
+  rarityW: Partial<Record<Rarity, number>>; gold: [number, number]; gemChance: number;
+  gems: [number, number]; essence: [number, number]; guaranteed?: Rarity;
+}
+export type ChestType = 'wood' | 'silver' | 'gold' | 'magic' | 'legend';
+
+export interface BotProfile {
+  id: string; name: string; avatar: string; style: 'acemi' | 'savunmaci' | 'hucumcu' | 'dengeli' | 'usta';
+  minRegion: number; levelOffset: number; think: [number, number]; spellUse: number; desc: string;
+}
+
+/* ───────────── Kayıt (save) modeli ───────────── */
+
+export interface CardState { lv: number; n: number }   // lv>=1: sahip; n: sonraki seviye için biriken kopya
+
+export interface BuildingInst {
+  id: string; kind: BuildingKind; x: number; y: number; level: number; rot?: 0 | 1;
+  upgrading?: { toLevel: number; endsAt: number; startedAt: number } | null;
+  prodAt?: number;   // üretim için son eşitleme zamanı (ms)
+  stock?: number;    // o ana kadar biriken (toplanmamış) üretim
+}
+
+export interface ChestSlot { uid: string; type: ChestType; readyAt: number; fromFree?: boolean }
+
+export interface QuestState { id: string; progress: number; claimed: boolean }
+
+export interface ChatMsg { id: string; t: number; text: string; mine: true }
+
+export interface BotFarmSave {
+  id: string; botId: string; name: string; avatar: string; seed: number; power: number; trophies: number;
+}
+
+export interface SaveStats {
+  battles: number; wins: number; losses: number; draws: number; arenaWins: number; raidWins: number;
+  stars: number; cardsPlayed: number; spellsCast: number; goldEarned: number; damage: number; towersDestroyed: number;
+}
+
+export interface SaveData {
+  v: 2;
+  createdAt: number; lastSeen: number;
+  profile: { name: string; tag: string; avatar: string; level: number; xp: number };
+  res: { gold: number; gems: number; essence: number; trophies: number; bestTrophies: number };
+  cards: Record<string, CardState>;
+  army: { reserve: Record<string, number> };
+  deck: string[];
+  raidSpells: string[];
+  farm: { buildings: BuildingInst[]; nextId: number };
+  chests: (ChestSlot | null)[];
+  freeChestAt: number;
+  daily: { lastClaimDay: string; streak: number };
+  quests: { day: string; list: QuestState[] };
+  achievements: Record<string, boolean>;
+  stats: SaveStats;
+  raid: { opponents: BotFarmSave[]; cooldowns: Record<string, number>; seed: number };
+  botWins: { day: string; n: number };
+  settings: { sound: boolean; vibrate: boolean; quality: 'auto' | 'low' | 'medium' | 'high'; reducedMotion: boolean };
+  flags: { tutorialDone: boolean; seen: Record<string, true> };
+  clan: { chat: ChatMsg[]; requestCard: string | null; requestAt: number };
+}
+
+/* ───────────── Savaş sonuçları ───────────── */
+
+export interface Rewards {
+  gold: number; gems: number; essence: number; xp: number; trophies: number;
+  chest?: ChestType; chestLost?: boolean; cards: { id: string; n: number }[];
+  levelUp?: number; note?: string;
+}
+
+export interface OpponentInfo {
+  name: string; avatar: string; isBot: true; botId: string; level: number; trophies: number;
+}
+
+export interface BattleStats {
+  cardsPlayed: number; animalsDeployed: number; animalsLost: number; spellsCast: number;
+  damage: number; towersDestroyed: number; towersLost: number; energySpent: number;
+}
+
+export interface BattleResult {
+  mode: 'arena' | 'raid' | 'defense';
+  outcome: 'win' | 'lose' | 'draw';
+  stars: number; destruction: number;       // baskın için
+  durationSec: number; reason: string;
+  opponent: OpponentInfo;
+  stats: BattleStats;
+  yourTowers: number; theirTowers: number;   // arena: yıkılan kule sayıları
+  loot?: number;                             // baskın: ganimet (altın)
+}

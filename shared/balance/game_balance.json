@@ -1,0 +1,1504 @@
+{
+  "version": 2,
+  "maxAnimalsPerBattle": 10,
+  "arenaDeckSize": 8,
+  "startGold": 400,
+  "startGems": 40,
+  "startEssence": 30,
+  "walletBaseCap": 1500,
+  "maxCardLevel": 8,
+  "maxPlayerLevel": 30,
+  "levelScaling": {
+    "unit": 0.1,
+    "spell": 0.08,
+    "tower": 0.1
+  },
+  "upgrade": {
+    "copies": [
+      2,
+      4,
+      10,
+      20,
+      50,
+      100,
+      200
+    ],
+    "gold": [
+      20,
+      50,
+      150,
+      400,
+      1000,
+      2000,
+      4000
+    ],
+    "essence": [
+      10,
+      25,
+      60,
+      120,
+      240,
+      400,
+      700
+    ],
+    "rarityCopyMult": {
+      "normal": 1,
+      "ender": 0.5,
+      "destansi": 0.25,
+      "efsanevi": 0.1,
+      "ozel": 0.25
+    }
+  },
+  "rarities": {
+    "normal": {
+      "name": "Normal",
+      "color": "#8E8A87",
+      "dark": "#5E5A5A"
+    },
+    "ender": {
+      "name": "Ender",
+      "color": "#3FBF8C",
+      "dark": "#23805E"
+    },
+    "destansi": {
+      "name": "Destansı",
+      "color": "#9360C8",
+      "dark": "#62399A"
+    },
+    "efsanevi": {
+      "name": "Efsanevi",
+      "color": "#F3C34E",
+      "dark": "#B88A1E"
+    },
+    "ozel": {
+      "name": "Özel",
+      "color": "#E0489A",
+      "dark": "#A0276E"
+    }
+  },
+  "arena": {
+    "w": 12,
+    "h": 22,
+    "durationSec": 180,
+    "overtimeSec": 60,
+    "doubleEnergyLastSec": 60,
+    "countdownSec": 3,
+    "energyMax": 10,
+    "energyStart": 5,
+    "energyRegenSec": 2.8,
+    "deployDelaySec": 0.6,
+    "handSize": 4,
+    "river": {
+      "y0": 10,
+      "y1": 12
+    },
+    "bridges": {
+      "x": [
+        3,
+        9
+      ],
+      "w": 2
+    },
+    "sideTower": {
+      "w": 2,
+      "d": 2,
+      "x": [
+        3,
+        9
+      ],
+      "y": 5.5,
+      "hp": 2000,
+      "dmg": 80,
+      "atkInterval": 0.9,
+      "range": 6.5,
+      "projSpeed": 11
+    },
+    "castle": {
+      "w": 3,
+      "d": 3,
+      "x": 6,
+      "y": 2,
+      "hp": 3400,
+      "dmg": 100,
+      "atkInterval": 1.0,
+      "range": 7.0,
+      "projSpeed": 11
+    },
+    "regionBaseLevel": [
+      1,
+      1,
+      2,
+      3,
+      5,
+      7
+    ],
+    "botDailyFullRewardWins": 10
+  },
+  "raid": {
+    "gridW": 16,
+    "gridH": 16,
+    "buildMin": 2,
+    "buildMax": 14,
+    "deployRing": 2,
+    "durationSec": 180,
+    "spellSlots": 3,
+    "spellCharges": 1,
+    "starPct": 50,
+    "lootPct": 0.5,
+    "botCooldownSec": 900,
+    "repeatPenalty": 0.5,
+    "rerollGold": 20,
+    "trophyStars": [
+      -6,
+      8,
+      14,
+      20
+    ],
+    "lootBase": 400,
+    "lootPow": 1.4
+  },
+  "rewards": {
+    "arena": {
+      "win": {
+        "gold": 80,
+        "xp": 30,
+        "trophies": 14
+      },
+      "lose": {
+        "gold": 20,
+        "xp": 10,
+        "trophies": -8
+      },
+      "draw": {
+        "gold": 40,
+        "xp": 15,
+        "trophies": 0
+      },
+      "chestChance": 0.6
+    },
+    "raidXp": [
+      8,
+      16,
+      24,
+      36
+    ],
+    "botGoldMult": 0.8,
+    "raidChestChance": 0.4
+  },
+  "farm": {
+    "builders": 2,
+    "gemPerSec": 0.0333,
+    "tileBuild": 12,
+    "startBuildings": [
+      {
+        "kind": "barn",
+        "x": 6,
+        "y": 6,
+        "level": 1
+      },
+      {
+        "kind": "goldfield",
+        "x": 3,
+        "y": 6,
+        "level": 1
+      },
+      {
+        "kind": "storage",
+        "x": 10,
+        "y": 6,
+        "level": 1
+      },
+      {
+        "kind": "shelter",
+        "x": 6,
+        "y": 3,
+        "level": 1
+      },
+      {
+        "kind": "camp",
+        "x": 6,
+        "y": 10,
+        "level": 1
+      },
+      {
+        "kind": "board",
+        "x": 10,
+        "y": 3,
+        "level": 1
+      },
+      {
+        "kind": "tower",
+        "x": 3,
+        "y": 10,
+        "level": 1
+      }
+    ]
+  },
+  "buildings": [
+    {
+      "id": "barn",
+      "name": "Büyük Ahır",
+      "w": 3,
+      "d": 3,
+      "maxLevel": 4,
+      "role": "main",
+      "desc": "Çiftliğin kalbi. Seviyesi yeni yapıları ve yüksek seviyeleri açar.",
+      "levels": [
+        {
+          "cost": 0,
+          "time": 0,
+          "hp": 900
+        },
+        {
+          "cost": 600,
+          "time": 30,
+          "hp": 1400
+        },
+        {
+          "cost": 2500,
+          "time": 120,
+          "hp": 2000
+        },
+        {
+          "cost": 8000,
+          "time": 300,
+          "hp": 2800
+        }
+      ],
+      "limits": {
+        "barn": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "shelter": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "camp": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "board": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "goldfield": [
+          1,
+          2,
+          2,
+          3
+        ],
+        "storage": [
+          1,
+          1,
+          2,
+          2
+        ],
+        "lab": [
+          0,
+          1,
+          1,
+          1
+        ],
+        "tower": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "fence": [
+          12,
+          24,
+          36,
+          48
+        ],
+        "clanhouse": [
+          0,
+          1,
+          1,
+          1
+        ]
+      },
+      "maxLevelByBarn": {
+        "goldfield": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "storage": [
+          2,
+          3,
+          3,
+          4
+        ],
+        "lab": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "tower": [
+          2,
+          3,
+          4,
+          5
+        ],
+        "fence": [
+          1,
+          2,
+          3,
+          3
+        ],
+        "shelter": [
+          1,
+          2,
+          3,
+          3
+        ]
+      }
+    },
+    {
+      "id": "shelter",
+      "name": "Hayvan Barınağı",
+      "w": 3,
+      "d": 3,
+      "maxLevel": 3,
+      "role": "cards",
+      "desc": "Hayvan kartların burada dinlenir. Dokununca koleksiyonu açar.",
+      "levels": [
+        {
+          "cost": 0,
+          "time": 0,
+          "hp": 500
+        },
+        {
+          "cost": 500,
+          "time": 30,
+          "hp": 800
+        },
+        {
+          "cost": 2000,
+          "time": 120,
+          "hp": 1100
+        }
+      ]
+    },
+    {
+      "id": "camp",
+      "name": "Birlik Kampı",
+      "w": 3,
+      "d": 3,
+      "maxLevel": 1,
+      "role": "army",
+      "desc": "Savaş öncesi ordunu burada kurarsın. Kapasite her zaman 10 hayvandır.",
+      "levels": [
+        {
+          "cost": 0,
+          "time": 0,
+          "hp": 600
+        }
+      ]
+    },
+    {
+      "id": "goldfield",
+      "name": "Altın Tarlası",
+      "w": 3,
+      "d": 3,
+      "maxLevel": 5,
+      "role": "gold",
+      "desc": "Zamanla altın üretir. Dokunarak topla.",
+      "levels": [
+        {
+          "cost": 120,
+          "time": 10,
+          "hp": 300,
+          "perHour": 120,
+          "capacity": 300
+        },
+        {
+          "cost": 350,
+          "time": 45,
+          "hp": 420,
+          "perHour": 220,
+          "capacity": 550
+        },
+        {
+          "cost": 900,
+          "time": 120,
+          "hp": 560,
+          "perHour": 360,
+          "capacity": 900
+        },
+        {
+          "cost": 2200,
+          "time": 240,
+          "hp": 720,
+          "perHour": 540,
+          "capacity": 1400
+        },
+        {
+          "cost": 5000,
+          "time": 480,
+          "hp": 900,
+          "perHour": 800,
+          "capacity": 2000
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "name": "Depo",
+      "w": 2,
+      "d": 2,
+      "maxLevel": 4,
+      "role": "storage",
+      "desc": "Altın depolama sınırını artırır ve bir kısmını baskınlardan korur.",
+      "levels": [
+        {
+          "cost": 100,
+          "time": 10,
+          "hp": 400,
+          "capacity": 2000,
+          "protectPct": 10
+        },
+        {
+          "cost": 400,
+          "time": 60,
+          "hp": 600,
+          "capacity": 4000,
+          "protectPct": 15
+        },
+        {
+          "cost": 1500,
+          "time": 180,
+          "hp": 800,
+          "capacity": 8000,
+          "protectPct": 20
+        },
+        {
+          "cost": 5000,
+          "time": 360,
+          "hp": 1000,
+          "capacity": 16000,
+          "protectPct": 25
+        }
+      ]
+    },
+    {
+      "id": "lab",
+      "name": "Büyü Laboratuvarı",
+      "w": 2,
+      "d": 2,
+      "maxLevel": 3,
+      "role": "essence",
+      "desc": "Zamanla büyü özü üretir. Büyü kartlarını geliştirmek için gerekir.",
+      "levels": [
+        {
+          "cost": 400,
+          "time": 30,
+          "hp": 350,
+          "perHour": 12,
+          "capacity": 60
+        },
+        {
+          "cost": 1500,
+          "time": 120,
+          "hp": 500,
+          "perHour": 24,
+          "capacity": 120
+        },
+        {
+          "cost": 5000,
+          "time": 300,
+          "hp": 700,
+          "perHour": 40,
+          "capacity": 200
+        }
+      ]
+    },
+    {
+      "id": "tower",
+      "name": "Savunma Kulesi",
+      "w": 2,
+      "d": 2,
+      "maxLevel": 5,
+      "role": "defense",
+      "desc": "Baskınlarda yaklaşan hayvanlara ok atar.",
+      "levels": [
+        {
+          "cost": 200,
+          "time": 15,
+          "hp": 450,
+          "dmg": 28,
+          "atkInterval": 1.0,
+          "range": 6.0
+        },
+        {
+          "cost": 600,
+          "time": 60,
+          "hp": 650,
+          "dmg": 38,
+          "atkInterval": 1.0,
+          "range": 6.4
+        },
+        {
+          "cost": 1600,
+          "time": 180,
+          "hp": 900,
+          "dmg": 50,
+          "atkInterval": 1.0,
+          "range": 6.8
+        },
+        {
+          "cost": 4000,
+          "time": 400,
+          "hp": 1200,
+          "dmg": 66,
+          "atkInterval": 1.0,
+          "range": 7.2
+        },
+        {
+          "cost": 9000,
+          "time": 800,
+          "hp": 1600,
+          "dmg": 86,
+          "atkInterval": 1.0,
+          "range": 7.6
+        }
+      ]
+    },
+    {
+      "id": "fence",
+      "name": "Çit",
+      "w": 1,
+      "d": 1,
+      "maxLevel": 3,
+      "role": "wall",
+      "desc": "Saldırganların yolunu uzatır; kırılmadan geçemezler.",
+      "levels": [
+        {
+          "cost": 10,
+          "time": 0,
+          "hp": 200
+        },
+        {
+          "cost": 40,
+          "time": 3,
+          "hp": 400
+        },
+        {
+          "cost": 120,
+          "time": 8,
+          "hp": 700
+        }
+      ]
+    },
+    {
+      "id": "board",
+      "name": "Görev Panosu",
+      "w": 2,
+      "d": 1,
+      "maxLevel": 1,
+      "role": "quests",
+      "desc": "Günlük görevlerin burada asılı. Dokununca görevleri açar.",
+      "levels": [
+        {
+          "cost": 0,
+          "time": 0,
+          "hp": 250
+        }
+      ]
+    },
+    {
+      "id": "clanhouse",
+      "name": "Klan Evi",
+      "w": 2,
+      "d": 2,
+      "maxLevel": 1,
+      "role": "clan",
+      "desc": "Klan özelliklerinin kapısı. Dokununca klan ekranını açar.",
+      "levels": [
+        {
+          "cost": 500,
+          "time": 30,
+          "hp": 500
+        }
+      ]
+    }
+  ],
+  "regions": [
+    {
+      "id": 1,
+      "name": "Yeşil Çayırlar",
+      "theme": "meadow",
+      "minTrophies": 0,
+      "desc": "Başlangıç çiftliği. Keçi, tavuk, domuz ve temel binalar."
+    },
+    {
+      "id": 2,
+      "name": "Altın Tarlalar",
+      "theme": "wheat",
+      "minTrophies": 300,
+      "desc": "Buğday tarlaları ve değirmenler. Yeni birlikler ve zehirli ot."
+    },
+    {
+      "id": 3,
+      "name": "Vahşi Orman",
+      "theme": "forest",
+      "minTrophies": 800,
+      "desc": "Ağaçlık, dere ve geçitler. Zebra, tilki ve ayı."
+    },
+    {
+      "id": 4,
+      "name": "Donmuş Çiftlik",
+      "theme": "snow",
+      "minTrophies": 1400,
+      "desc": "Kar ve buz. Donma büyüsü açılır."
+    },
+    {
+      "id": 5,
+      "name": "Büyük Hayvan Krallığı",
+      "theme": "kingdom",
+      "minTrophies": 2200,
+      "desc": "Büyük kale ve geniş çiftlik. Üst seviye içerik."
+    }
+  ],
+  "cards": [
+    {
+      "id": "goat",
+      "kind": "animal",
+      "name": "Keçi",
+      "rarity": "normal",
+      "role": "Dengeli yakın dövüş",
+      "cost": 3,
+      "unlockRegion": 1,
+      "color": "#B77B4B",
+      "desc": "Boynuzları ve geniş omuzlarıyla ordunun temel savaşçısı.",
+      "hp": 600,
+      "dmg": 75,
+      "atkInterval": 1.0,
+      "range": 0.9,
+      "speed": 1.6,
+      "radius": 0.38,
+      "target": "nearest",
+      "raidTarget": "nearest",
+      "ability": {
+        "id": "ramHorn",
+        "name": "Boynuz Darbesi",
+        "desc": "Her 3. vuruş %60 fazla hasar verir.",
+        "every": 3,
+        "mult": 1.6
+      }
+    },
+    {
+      "id": "pig",
+      "kind": "animal",
+      "name": "Domuz",
+      "rarity": "normal",
+      "role": "Hızlı hücum",
+      "cost": 4,
+      "unlockRegion": 1,
+      "color": "#E8A0A8",
+      "desc": "İri burunlu, atılgan ve biraz huysuz. Kuleleri hedef alır.",
+      "hp": 520,
+      "dmg": 110,
+      "atkInterval": 1.2,
+      "range": 0.9,
+      "speed": 2.4,
+      "radius": 0.36,
+      "target": "building",
+      "raidTarget": "defense",
+      "ability": {
+        "id": "charge",
+        "name": "Hücum",
+        "desc": "3 kare koştuktan sonraki ilk vuruşu çift hasar verir.",
+        "dist": 3,
+        "mult": 2.0
+      }
+    },
+    {
+      "id": "cow",
+      "kind": "animal",
+      "name": "İnek",
+      "rarity": "normal",
+      "role": "Dayanıklı tank",
+      "cost": 5,
+      "unlockRegion": 1,
+      "color": "#C9AD7B",
+      "desc": "Yavaş ama yıkılmaz. Toprağı sarsan vuruşuyla çevresini ezer.",
+      "hp": 1500,
+      "dmg": 90,
+      "atkInterval": 1.6,
+      "range": 0.9,
+      "speed": 1.0,
+      "radius": 0.5,
+      "target": "nearest",
+      "raidTarget": "nearest",
+      "ability": {
+        "id": "stomp",
+        "name": "Toprak Ezici",
+        "desc": "Vuruşu çevredeki düşmanlara %60 hasar verir.",
+        "radius": 1.2,
+        "splashMult": 0.6
+      }
+    },
+    {
+      "id": "chicken",
+      "kind": "animal",
+      "name": "Tavuk",
+      "rarity": "normal",
+      "role": "Menzilli destek",
+      "cost": 2,
+      "unlockRegion": 1,
+      "color": "#F3C34E",
+      "desc": "Küçük ama gözü pek. Miğferinin altından yay çeker.",
+      "hp": 260,
+      "dmg": 55,
+      "atkInterval": 0.9,
+      "range": 4.2,
+      "speed": 1.8,
+      "radius": 0.3,
+      "target": "nearest",
+      "raidTarget": "nearest",
+      "projSpeed": 9,
+      "ability": {
+        "id": "ranged",
+        "name": "Yaylı Ateş",
+        "desc": "Uzaktan ok atar; düşman yaklaşmadan vurur."
+      }
+    },
+    {
+      "id": "zebra",
+      "kind": "animal",
+      "name": "Zebra",
+      "rarity": "ender",
+      "role": "Hızlı birlik",
+      "cost": 3,
+      "unlockRegion": 3,
+      "color": "#B9B2A6",
+      "desc": "Çizgili sürat topu. İlk toslamada hedefi sersemletir.",
+      "hp": 540,
+      "dmg": 80,
+      "atkInterval": 0.9,
+      "range": 0.9,
+      "speed": 2.8,
+      "radius": 0.36,
+      "target": "nearest",
+      "raidTarget": "resource",
+      "ability": {
+        "id": "stunFirst",
+        "name": "Çizgili Toslama",
+        "desc": "Her hedefe ilk vuruşunda 0,7 sn sersemletir.",
+        "stun": 0.7
+      }
+    },
+    {
+      "id": "sheep",
+      "kind": "animal",
+      "name": "Koyun",
+      "rarity": "normal",
+      "role": "Destek",
+      "cost": 3,
+      "unlockRegion": 1,
+      "color": "#F1E3C3",
+      "desc": "Sakin ve yumuşak. Yünüyle yakındaki dostların yaralarını sarar.",
+      "hp": 480,
+      "dmg": 40,
+      "atkInterval": 1.3,
+      "range": 1.0,
+      "speed": 1.6,
+      "radius": 0.36,
+      "target": "nearest",
+      "raidTarget": "nearest",
+      "ability": {
+        "id": "healAura",
+        "name": "Yün Şifası",
+        "desc": "Yakındaki dostları saniyede 30 can yeniler.",
+        "radius": 2.6,
+        "hps": 30
+      }
+    },
+    {
+      "id": "duck",
+      "kind": "animal",
+      "name": "Ördek",
+      "rarity": "ender",
+      "role": "Alan kontrolü",
+      "cost": 3,
+      "unlockRegion": 1,
+      "color": "#65BDE0",
+      "desc": "Su fışkırtır; düşmanları ıslatıp yavaşlatır.",
+      "hp": 420,
+      "dmg": 45,
+      "atkInterval": 1.1,
+      "range": 2.4,
+      "speed": 1.5,
+      "radius": 0.32,
+      "target": "nearest",
+      "raidTarget": "nearest",
+      "ability": {
+        "id": "splashSlow",
+        "name": "Su Fışkırtması",
+        "desc": "Alan hasarı verir ve düşmanları %25 yavaşlatır.",
+        "radius": 1.4,
+        "splashMult": 0.6,
+        "slow": 0.25,
+        "slowSec": 1.5
+      }
+    },
+    {
+      "id": "horse",
+      "kind": "animal",
+      "name": "At",
+      "rarity": "ender",
+      "role": "Hızlı hücum",
+      "cost": 4,
+      "unlockRegion": 2,
+      "color": "#8B5A3C",
+      "desc": "Rüzgâr gibi koşar; mızrağını hızla indirir.",
+      "hp": 700,
+      "dmg": 130,
+      "atkInterval": 1.3,
+      "range": 1.1,
+      "speed": 3.2,
+      "radius": 0.42,
+      "target": "nearest",
+      "raidTarget": "nearest",
+      "ability": {
+        "id": "charge",
+        "name": "Mızrak Atılışı",
+        "desc": "4 kare koştuktan sonraki ilk vuruşu 2,2 kat hasar verir.",
+        "dist": 4,
+        "mult": 2.2
+      }
+    },
+    {
+      "id": "fox",
+      "kind": "animal",
+      "name": "Tilki",
+      "rarity": "destansi",
+      "role": "Çevik birlik",
+      "cost": 3,
+      "unlockRegion": 3,
+      "color": "#D96552",
+      "desc": "Kurnaz ve çevik. Zayıf düşeni asla kaçırmaz.",
+      "hp": 380,
+      "dmg": 95,
+      "atkInterval": 0.8,
+      "range": 0.9,
+      "speed": 2.6,
+      "radius": 0.3,
+      "target": "weakest",
+      "raidTarget": "resource",
+      "ability": {
+        "id": "backstab",
+        "name": "Sinsi Vuruş",
+        "desc": "Canı yarıdan az hedeflere %50 fazla vurur.",
+        "hpFrac": 0.5,
+        "mult": 1.5
+      }
+    },
+    {
+      "id": "bear",
+      "kind": "animal",
+      "name": "Ayı",
+      "rarity": "destansi",
+      "role": "Ağır birlik",
+      "cost": 6,
+      "unlockRegion": 3,
+      "color": "#6B4A38",
+      "desc": "Kış uykusundan uyandı ve çok kızgın.",
+      "hp": 1900,
+      "dmg": 150,
+      "atkInterval": 1.5,
+      "range": 1.2,
+      "speed": 1.1,
+      "radius": 0.55,
+      "target": "nearest",
+      "raidTarget": "nearest",
+      "ability": {
+        "id": "rage",
+        "name": "Ayı Öfkesi",
+        "desc": "Canı yarıya düşünce saldırı hızı %40 artar.",
+        "hpFrac": 0.5,
+        "aspd": 0.4
+      }
+    },
+    {
+      "id": "heal",
+      "kind": "spell",
+      "name": "Şifa",
+      "rarity": "normal",
+      "role": "Büyü",
+      "cost": 3,
+      "unlockRegion": 1,
+      "color": "#58B95A",
+      "desc": "Etki alanındaki dost hayvanların canını yeniler.",
+      "spell": {
+        "fx": "heal",
+        "radius": 3.0,
+        "duration": 4,
+        "value": 90,
+        "tick": 0.5,
+        "text": "4 sn boyunca saniyede 90 can yeniler."
+      }
+    },
+    {
+      "id": "lightning",
+      "kind": "spell",
+      "name": "Yıldırım",
+      "rarity": "ender",
+      "role": "Büyü",
+      "cost": 4,
+      "unlockRegion": 1,
+      "color": "#9360C8",
+      "desc": "Küçük bir alana anlık büyü hasarı verir.",
+      "spell": {
+        "fx": "lightning",
+        "radius": 2.0,
+        "duration": 0,
+        "value": 340,
+        "buildingMult": 0.35,
+        "text": "Alandaki düşmanlara 340 hasar verir (yapılara %35)."
+      }
+    },
+    {
+      "id": "haste",
+      "kind": "spell",
+      "name": "Hız",
+      "rarity": "ender",
+      "role": "Büyü",
+      "cost": 2,
+      "unlockRegion": 1,
+      "color": "#65BDE0",
+      "desc": "Dost hayvanların hareketini ve saldırısını kısa süre hızlandırır.",
+      "spell": {
+        "fx": "haste",
+        "radius": 3.0,
+        "duration": 6,
+        "value": 0.4,
+        "text": "6 sn boyunca hareket ve saldırı hızı %40 artar."
+      }
+    },
+    {
+      "id": "shield",
+      "kind": "spell",
+      "name": "Koruyucu Kalkan",
+      "rarity": "destansi",
+      "role": "Büyü",
+      "cost": 3,
+      "unlockRegion": 3,
+      "color": "#F3C34E",
+      "desc": "Dost hayvanları geçici bir kalkanla korur.",
+      "spell": {
+        "fx": "shield",
+        "radius": 3.0,
+        "duration": 6,
+        "value": 260,
+        "text": "Her dost hayvana 260 hasar emen kalkan verir."
+      }
+    },
+    {
+      "id": "poison",
+      "kind": "spell",
+      "name": "Zehirli Ot",
+      "rarity": "ender",
+      "role": "Büyü",
+      "cost": 3,
+      "unlockRegion": 2,
+      "color": "#7BA83A",
+      "desc": "Rakipleri yavaşlatır ve zamanla hasar verir.",
+      "spell": {
+        "fx": "poison",
+        "radius": 3.2,
+        "duration": 6,
+        "value": 55,
+        "slow": 0.3,
+        "buildingMult": 0.35,
+        "text": "6 sn boyunca saniyede 55 hasar verir, %30 yavaşlatır."
+      }
+    },
+    {
+      "id": "freeze",
+      "kind": "spell",
+      "name": "Donma",
+      "rarity": "destansi",
+      "role": "Büyü",
+      "cost": 4,
+      "unlockRegion": 4,
+      "color": "#9FDCF0",
+      "desc": "Küçük bir alandaki rakipleri kısa süre dondurur.",
+      "spell": {
+        "fx": "freeze",
+        "radius": 2.6,
+        "duration": 3,
+        "value": 40,
+        "text": "Alandaki düşmanları ve kuleleri 3 sn dondurur."
+      }
+    }
+  ],
+  "starterCards": [
+    "goat",
+    "pig",
+    "cow",
+    "chicken",
+    "sheep",
+    "duck",
+    "heal",
+    "lightning",
+    "haste"
+  ],
+  "starterDeck": [
+    "goat",
+    "pig",
+    "cow",
+    "chicken",
+    "sheep",
+    "duck",
+    "heal",
+    "lightning"
+  ],
+  "starterReserve": {
+    "goat": 3,
+    "pig": 2,
+    "cow": 1,
+    "chicken": 2,
+    "sheep": 1,
+    "duck": 1
+  },
+  "starterChests": [
+    "wood",
+    "wood"
+  ],
+  "chests": [
+    {
+      "id": "wood",
+      "name": "Ahşap Sandık",
+      "unlockSec": 30,
+      "rolls": 2,
+      "spellChance": 0.15,
+      "rarityW": {
+        "normal": 100
+      },
+      "gold": [
+        30,
+        70
+      ],
+      "gemChance": 0,
+      "gems": [
+        0,
+        0
+      ],
+      "essence": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "silver",
+      "name": "Gümüş Sandık",
+      "unlockSec": 180,
+      "rolls": 4,
+      "spellChance": 0.2,
+      "rarityW": {
+        "normal": 85,
+        "ender": 15
+      },
+      "gold": [
+        80,
+        160
+      ],
+      "gemChance": 0.2,
+      "gems": [
+        1,
+        2
+      ],
+      "essence": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "gold",
+      "name": "Altın Sandık",
+      "unlockSec": 600,
+      "rolls": 6,
+      "spellChance": 0.25,
+      "rarityW": {
+        "normal": 65,
+        "ender": 30,
+        "destansi": 5
+      },
+      "gold": [
+        180,
+        340
+      ],
+      "gemChance": 0.5,
+      "gems": [
+        1,
+        4
+      ],
+      "essence": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "magic",
+      "name": "Büyülü Sandık",
+      "unlockSec": 900,
+      "rolls": 5,
+      "spellChance": 0.7,
+      "rarityW": {
+        "normal": 50,
+        "ender": 35,
+        "destansi": 14,
+        "efsanevi": 1
+      },
+      "gold": [
+        100,
+        200
+      ],
+      "gemChance": 0.4,
+      "gems": [
+        1,
+        3
+      ],
+      "essence": [
+        15,
+        40
+      ]
+    },
+    {
+      "id": "legend",
+      "name": "Efsanevi Sandık",
+      "unlockSec": 1800,
+      "rolls": 6,
+      "spellChance": 0.3,
+      "rarityW": {
+        "normal": 20,
+        "ender": 40,
+        "destansi": 34,
+        "efsanevi": 6
+      },
+      "gold": [
+        300,
+        600
+      ],
+      "gemChance": 1,
+      "gems": [
+        3,
+        8
+      ],
+      "essence": [
+        10,
+        30
+      ],
+      "guaranteed": "destansi"
+    }
+  ],
+  "chestCopies": {
+    "normal": [
+      4,
+      9
+    ],
+    "ender": [
+      2,
+      4
+    ],
+    "destansi": [
+      1,
+      2
+    ],
+    "efsanevi": [
+      1,
+      1
+    ],
+    "ozel": [
+      1,
+      1
+    ]
+  },
+  "chestSlots": 4,
+  "freeChest": {
+    "everySec": 14400,
+    "type": "wood"
+  },
+  "dailyRewards": [
+    {
+      "gold": 100
+    },
+    {
+      "chest": "wood"
+    },
+    {
+      "gold": 200
+    },
+    {
+      "gems": 5
+    },
+    {
+      "chest": "silver"
+    },
+    {
+      "gold": 400
+    },
+    {
+      "chest": "gold",
+      "gems": 10
+    }
+  ],
+  "quests": [
+    {
+      "id": "play3",
+      "name": "Savaşçı",
+      "desc": "3 savaş oyna",
+      "event": "battle",
+      "goal": 3,
+      "reward": {
+        "gold": 150
+      }
+    },
+    {
+      "id": "win2",
+      "name": "Zafer Peşinde",
+      "desc": "2 savaş kazan",
+      "event": "win",
+      "goal": 2,
+      "reward": {
+        "chest": "wood"
+      }
+    },
+    {
+      "id": "cards20",
+      "name": "Kart Ustası",
+      "desc": "20 kart oyna",
+      "event": "cardPlayed",
+      "goal": 20,
+      "reward": {
+        "gold": 120
+      }
+    },
+    {
+      "id": "gold500",
+      "name": "Hasat Zamanı",
+      "desc": "500 altın topla",
+      "event": "goldEarned",
+      "goal": 500,
+      "reward": {
+        "gems": 5
+      }
+    },
+    {
+      "id": "stars3",
+      "name": "Baskıncı",
+      "desc": "Baskınlarda 3 yıldız kazan",
+      "event": "stars",
+      "goal": 3,
+      "reward": {
+        "gold": 200
+      }
+    },
+    {
+      "id": "upg1",
+      "name": "Gelişim",
+      "desc": "1 kartı geliştir",
+      "event": "cardUpgrade",
+      "goal": 1,
+      "reward": {
+        "gems": 3
+      }
+    },
+    {
+      "id": "build1",
+      "name": "Mimar",
+      "desc": "1 yapıyı geliştir veya inşa et",
+      "event": "buildUpgrade",
+      "goal": 1,
+      "reward": {
+        "gold": 100
+      }
+    },
+    {
+      "id": "spell5",
+      "name": "Büyücü",
+      "desc": "5 büyü kullan",
+      "event": "spellCast",
+      "goal": 5,
+      "reward": {
+        "chest": "silver"
+      }
+    }
+  ],
+  "dailyQuestCount": 3,
+  "achievements": [
+    {
+      "id": "win1",
+      "name": "İlk Zafer",
+      "desc": "1 savaş kazan",
+      "stat": "wins",
+      "goal": 1,
+      "gems": 5
+    },
+    {
+      "id": "win10",
+      "name": "Çiftlik Kahramanı",
+      "desc": "10 savaş kazan",
+      "stat": "wins",
+      "goal": 10,
+      "gems": 15
+    },
+    {
+      "id": "win50",
+      "name": "Efsane Çiftçi",
+      "desc": "50 savaş kazan",
+      "stat": "wins",
+      "goal": 50,
+      "gems": 40
+    },
+    {
+      "id": "troph300",
+      "name": "Altın Tarlalar",
+      "desc": "300 kupaya ulaş",
+      "stat": "bestTrophies",
+      "goal": 300,
+      "gems": 20
+    },
+    {
+      "id": "troph800",
+      "name": "Vahşi Orman",
+      "desc": "800 kupaya ulaş",
+      "stat": "bestTrophies",
+      "goal": 800,
+      "gems": 40
+    },
+    {
+      "id": "stars10",
+      "name": "Yıldız Avcısı",
+      "desc": "Baskınlarda toplam 10 yıldız",
+      "stat": "stars",
+      "goal": 10,
+      "gems": 15
+    },
+    {
+      "id": "cards12",
+      "name": "Koleksiyoncu",
+      "desc": "12 farklı kart topla",
+      "stat": "cardsOwned",
+      "goal": 12,
+      "gems": 20
+    }
+  ],
+  "bots": [
+    {
+      "id": "acemi",
+      "name": "Acemi Çiftçi",
+      "avatar": "chicken",
+      "style": "acemi",
+      "minRegion": 1,
+      "levelOffset": -1,
+      "think": [
+        2.5,
+        4.5
+      ],
+      "spellUse": 0.2,
+      "desc": "Basit birlik dağılımı, az büyü."
+    },
+    {
+      "id": "savunmaci",
+      "name": "Savunmacı Dursun",
+      "avatar": "cow",
+      "style": "savunmaci",
+      "minRegion": 1,
+      "levelOffset": 0,
+      "think": [
+        1.5,
+        3.0
+      ],
+      "spellUse": 0.5,
+      "desc": "Dayanıklı hayvanları ve savunmayı sever."
+    },
+    {
+      "id": "hucumcu",
+      "name": "Hücumcu Hilmi",
+      "avatar": "pig",
+      "style": "hucumcu",
+      "minRegion": 1,
+      "levelOffset": 0,
+      "think": [
+        1.2,
+        2.5
+      ],
+      "spellUse": 0.4,
+      "desc": "Hızlı birliklerle erken baskı yapar."
+    },
+    {
+      "id": "dengeli",
+      "name": "Dengeli Dilek",
+      "avatar": "goat",
+      "style": "dengeli",
+      "minRegion": 2,
+      "levelOffset": 0,
+      "think": [
+        1.2,
+        2.5
+      ],
+      "spellUse": 0.6,
+      "desc": "Farklı rollerden hayvanlar kullanır."
+    },
+    {
+      "id": "usta",
+      "name": "Usta Çiftçi",
+      "avatar": "bear",
+      "style": "usta",
+      "minRegion": 3,
+      "levelOffset": 1,
+      "think": [
+        0.8,
+        1.6
+      ],
+      "spellUse": 0.9,
+      "desc": "Senin hamlene göre karşılık verir."
+    }
+  ],
+  "regionChests": [
+    {
+      "wood": 70,
+      "silver": 30
+    },
+    {
+      "wood": 50,
+      "silver": 40,
+      "gold": 10
+    },
+    {
+      "silver": 50,
+      "gold": 35,
+      "magic": 15
+    },
+    {
+      "gold": 45,
+      "magic": 40,
+      "legend": 15
+    },
+    {
+      "gold": 30,
+      "magic": 40,
+      "legend": 30
+    }
+  ],
+  "xp": {
+    "base": 100,
+    "perLevel": 60,
+    "levelUpGems": 5
+  }
+}

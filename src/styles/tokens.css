@@ -1,0 +1,31 @@
+:root {
+  --ink: #34222B;
+  --ink-2: #5A4350;
+  --wood-1: #6B4425;
+  --wood-2: #A8703B;
+  --wood-3: #D29A5C;
+  --wood-dark: #4A2E18;
+  --cream: #FFF3D6;
+  --cream-2: #F6E2B3;
+  --paper: #FBEACB;
+  --green: #66C85A; --green-d: #3A9440; --green-l: #9CE582;
+  --yellow: #FFCF3F; --yellow-d: #E99A12;
+  --red: #EE5E52; --red-d: #B8352F;
+  --blue: #4FB4EC; --blue-d: #2A82C4;
+  --purple: #9B67D1; --purple-d: #6A3F9E;
+  --teal: #3FBF8C;
+  --gold: #FFC93C; --gem: #4FD6F2; --essence: #B07CFF;
+  --bg-deep: #1F3A30; --bg-mid: #2E5744; --bg-soft: #3F7058;
+  --font: "Baloo 2", "Nunito", "Trebuchet MS", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --r-sm: 10px; --r-md: 14px; --r-lg: 20px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --topbar-h: 52px;
+  --tabbar-h: 62px;
+  --ease-pop: cubic-bezier(.2, 1.6, .4, 1);
+}
+.r-normal   { --rar: #A39E9B; --rar-l: #CFCAC6; --rar-d: #5E5A5A; }
+.r-ender    { --rar: #3FBF8C; --rar-l: #86E8BE; --rar-d: #23805E; }
+.r-destansi { --rar: #9360C8; --rar-l: #C29BF0; --rar-d: #62399A; }
+.r-efsanevi { --rar: #F3C34E; --rar-l: #FFE78F; --rar-d: #B88A1E; }
+.r-ozel     { --rar: #E0489A; --rar-l: #FF8CC8; --rar-d: #A0276E; }
