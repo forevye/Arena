@@ -11,6 +11,6 @@ run_worker_first = ["/api/*"]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "arena-players"
-database_id = "PASTE_D1_DATABASE_ID_HERE"
+database_name = "arena"
+database_id = "055576f5-281a-4660-b63c-8805503c3d19"
 migrations_dir = "migrations"

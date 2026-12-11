@@ -43,23 +43,19 @@ Cloudflare hesabı ve GitHub hesabı senin tarafından açılır. Bu projede Wor
 
 1. ZIP'i aç ve içindeki `Arena` klasörünün dosyalarını yeni GitHub deposunun köküne yükle.
 2. Depo dalının adı `main` olsun. `package.json`, `wrangler.toml`, `server/`, `migrations/` ve `src/` doğrudan kökte durmalı.
-3. `wrangler.toml` içindeki `database_id = "PASTE_D1_DATABASE_ID_HERE"` satırı şimdilik yer tutucudur; 2. adımda oluşturduğun veritabanının gerçek kimliğiyle değiştir.
+3. `wrangler.toml` dosyası mevcut `arena` D1 veritabanına ve ekrandaki Database ID değerine göre yapılandırılmıştır.
 
-### 2. Cloudflare D1 veritabanı oluştur
+### 2. Mevcut Cloudflare D1 veritabanını kullan
 
-1. Cloudflare Dashboard → **Storage & databases** → **D1 SQL Database** → **Create database** (arayüzde menü adı farklı görünürse Dashboard aramasına “D1” yaz).
-2. Adı `arena-players` olsun.
-3. Konum seçimi sunulursa Avrupa'ya yakın bir bölge seçebilirsin.
-4. Oluşan veritabanının **Database ID** değerini kopyala.
-5. GitHub'daki `wrangler.toml` dosyasında `PASTE_D1_DATABASE_ID_HERE` metnini bu ID ile değiştir ve kaydet.
+Cloudflare ekran görüntüsündeki veritabanı adı `arena` ve Database ID `055576f5-281a-4660-b63c-8805503c3d19` olarak `wrangler.toml` içine işlendi. Yeni bir D1 veritabanı oluşturma. Dashboard'da aynı ID'nin `arena` veritabanına ait olduğunu doğrula.
 
 ### 3. Veritabanı tablosunu oluştur
 
-Cloudflare D1 → `arena-players` → **Console** bölümünü aç ve depodaki `migrations/0001_create_player_saves.sql` dosyasının tamamını çalıştır. Bu tablo, cihaz kimliğine bağlı tek bir JSON oyun kaydı tutar. Terminalden kurulum yapıyorsan bu SQL adımını atla; `npm run db:migrate` aynı migration dosyasını uygular.
+Deploy betiği `npm run db:migrate` komutunu çalıştırır. Bu komut `DB` binding'ine bağlı `arena` veritabanına `migrations/0001_create_player_saves.sql` dosyasını uygular ve `player_saves` tablosunu oluşturur. İstersen bu migration'ı Cloudflare D1 → `arena` → **Console** bölümünde elle de çalıştırabilirsin.
 
 ### 4. Worker'ı GitHub deposuna bağla ve yayınla
 
-Cloudflare Dashboard → **Workers & Pages** → **Create application** → **Connect to Git** yolundan GitHub deposunu seç. Yeni Git bağlı uygulamalarda Cloudflare'ın Workers Builds akışı kullanılabilir. Proje kök dizini `/`, build komutu `npm run build`, deploy komutu `npx wrangler deploy` olmalıdır. `package.json` içinde Wrangler sürümü tanımlıdır; Worker adı Dashboard ve `wrangler.toml` içinde `arena-game` olarak aynı kalmalıdır. Bu projedeki `wrangler.toml` statik `dist/` dosyalarını ve `/api/*` Worker isteklerini aynı uygulamada tanımlar. İlk dağıtımda `workers.dev` adresi oluşturulur.
+Cloudflare Dashboard → **Workers & Pages** → **Create application** → **Connect to Git** yolundan GitHub deposunu seç. Yeni Git bağlı uygulamalarda Cloudflare'ın Workers Builds akışı kullanılabilir. Proje kök dizini `/`, build komutu `npm run build`, deploy komutu `npm run deploy` olmalıdır. Deploy betiği önce D1 migration dosyalarını uygular, ardından Worker’ı yayınlar. `package.json` içinde Wrangler sürümü tanımlıdır; Worker adı Dashboard ve `wrangler.toml` içinde `arena-game` olarak aynı kalmalıdır. Bu projedeki `wrangler.toml` statik `dist/` dosyalarını ve `/api/*` Worker isteklerini aynı uygulamada tanımlar. İlk dağıtımda `workers.dev` adresi oluşturulur.
 
 Alternatif olarak bilgisayarda terminal kullanabiliyorsan proje klasöründe:
 
@@ -70,7 +66,7 @@ npm run db:migrate
 npm run deploy
 ```
 
-`wrangler login` tarayıcıda Cloudflare yetkilendirmesi açar. `npm run db:migrate` D1 tablosunu migration dosyasıyla kurar. `npm run deploy`, önce `dist/` üretir, sonra Worker ve statik dosyaları yayınlar.
+`wrangler login` tarayıcıda Cloudflare yetkilendirmesi açar. `npm run db:migrate` D1 tablosunu `DB` binding üzerinden kurar. `npm run deploy`, önce `dist/` üretir, sonra migration’ları uygular ve Worker ile statik dosyaları yayınlar.
 
 ### 5. Bağlantıyı doğrula
 
