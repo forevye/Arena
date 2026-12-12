@@ -324,7 +324,7 @@ export function buildingHeight(kind: BuildingKind, level: number): number {
 
 export type SceneryKind =
   | 'tree' | 'pine' | 'bush' | 'rock' | 'flowers' | 'haystack' | 'pond' | 'mushroom' | 'snowman' | 'sign' | 'lamp' | 'crate' | 'stump' | 'banner';
-export interface SceneryItem { kind: SceneryKind; x: number; y: number; s?: number; v?: number }
+export interface SceneryItem { id?: string; kind: SceneryKind; x: number; y: number; s?: number; v?: number }
 
 export function drawScenery(ctx: CanvasRenderingContext2D, cam: IsoCamera, item: SceneryItem, theme: ThemeId, t: number): void {
   const p = THEMES[theme], s = item.s ?? 1, v = item.v ?? 0, { x, y } = item;
@@ -452,12 +452,12 @@ export function makeFarmDecor(theme: ThemeId, seed: number): SceneryItem[] {
     let r = rnd() * total, kind: SceneryKind = kinds[0].k;
     for (const k of kinds) { r -= k.w; if (r < 0) { kind = k.k; break; } }
     const tall = kind === 'tree' || kind === 'pine';
-    out.push({ kind: kind === 'pond' ? 'bush' : kind, x: i + 0.25 + rnd() * 0.5, y: j + 0.25 + rnd() * 0.5, s: (tall ? 0.95 : 0.85) + rnd() * 0.3, v: Math.floor(rnd() * 6) });
+    out.push({ id: `d:${theme}:${i}:${j}`, kind: kind === 'pond' ? 'bush' : kind, x: i + 0.25 + rnd() * 0.5, y: j + 0.25 + rnd() * 0.5, s: (tall ? 0.95 : 0.85) + rnd() * 0.3, v: Math.floor(rnd() * 6) });
   }
   // her temada bir gölet: sol-alt kenar
   const pr = mulberry32((seed ^ 0x51ed) >>> 0);
   const px = 0.9 + pr() * 0.6, py = 5 + pr() * 6;
-  if (theme !== 'snow') out.push({ kind: 'pond', x: px + 0.4, y: py, s: 0.9 + pr() * 0.2 });
+  if (theme !== 'snow') out.push({ id: `d:${theme}:pond`, kind: 'pond', x: px + 0.4, y: py, s: 0.9 + pr() * 0.2 });
   return out.filter(it => it.kind === 'pond' || !out.some(o => o.kind === 'pond' && Math.hypot(o.x - it.x, o.y - it.y) < 1.4));
 }
 
@@ -470,7 +470,7 @@ const hash2 = (i: number, j: number): number => {
 };
 
 /** 16×16 çiftlik zemini: çim, çimen tutamları, kenar etekleri. Her kare çizilir (kameraya göre). */
-export function drawFarmGround(ctx: CanvasRenderingContext2D, cam: IsoCamera, theme: ThemeId, gridW: number, gridH: number, t: number): void {
+export function drawFarmGround(ctx: CanvasRenderingContext2D, cam: IsoCamera, theme: ThemeId, gridW: number, gridH: number, t: number, buildBounds: { min: number; max: number } = { min: 2, max: 14 }): void {
   void t;
   const p = THEMES[theme], lw = Math.max(1.2, lineWidth(cam, 1.1)), depth = 0.55;
   // Toprak etek (adanın görünen iki yan yüzü)
@@ -494,7 +494,7 @@ export function drawFarmGround(ctx: CanvasRenderingContext2D, cam: IsoCamera, th
     ctx.beginPath(); ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x - s * 0.3, q.y - s * 1.1); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + s * 0.1, q.y - s * 1.4); ctx.moveTo(q.x + s, q.y); ctx.lineTo(q.x + s * 0.4, q.y - s); ctx.stroke();
   }
   // Yapı alanı çerçevesi (hafif)
-  groundRect(ctx, cam, 2, 2, gridW - 4, gridH - 4, null, alpha('#FFFFFF', 0.16), Math.max(1.2, cam.scale * 0.04));
+  groundRect(ctx, cam, buildBounds.min, buildBounds.min, buildBounds.max - buildBounds.min, buildBounds.max - buildBounds.min, null, alpha('#FFFFFF', 0.16), Math.max(1.2, cam.scale * 0.04));
   // Kenar çizgisi
   const c = [cam.project(0, 0, 0), cam.project(gridW, 0, 0), cam.project(gridW, gridH, 0), cam.project(0, gridH, 0)];
   poly(ctx, c, null, INK, lw);

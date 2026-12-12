@@ -12,7 +12,7 @@ import {
 } from '../../app/pure/farmview';
 import { BUILDING_MAP } from '../../../shared/rules/data';
 import {
-  BUILD_MAX, BUILD_MIN, GRID_H, GRID_W, build, canBuild, canPlace, collect, countKind, findFreeSpot, footprint, barnLevel, levelDef, limitFor,
+  GRID_H, GRID_W, build, buildFencePath, canBuild, canPlace, clearDecor, collect, countKind, decorReward, expandFarm, expansionInfo, farmBounds, findFreeSpot, footprint, barnLevel, levelDef, limitFor,
   moveBuilding, placementCells, speedUp, speedUpGems, startUpgrade, stored, upgradeInfo, isProducer,
 } from '../../../shared/rules/farm';
 import { regionOf } from '../../../shared/rules/cards';
@@ -21,7 +21,7 @@ import { IsoCamera, makeFarmCamera } from '../../iso/camera';
 import { groundRect, roundRectPath } from '../../iso/draw';
 import { INK } from '../../art/palette';
 import {
-  buildingHeight, drawBuilding, drawBuildingThumb, drawFarmGround, drawScenery, drawWorldBackdrop, makeFarmDecor, type SceneryItem,
+  buildingHeight, drawBuilding, drawBuildingThumb, drawFarmGround, drawScenery, drawWorldBackdrop, makeFarmDecor, type SceneryItem, type SceneryKind,
 } from '../../art/world';
 import { icon as iconSvg, type IconName } from '../../art';
 import { bar, btn, icon, setBar } from '../../ui/widgets';
@@ -29,6 +29,7 @@ import { fitCanvas, h, loop } from '../../ui/dom';
 import { fmtDur, fmtNum } from '../../ui/format';
 
 interface Placement { mode: 'new' | 'move'; kind: BuildingKind; id?: string; x: number; y: number; rot: 0 | 1 }
+interface FenceCell { x: number; y: number }
 interface Float { wx: number; wy: number; wz: number; text: string; color: string; born: number }
 
 const TAP_SLOP = 8;
@@ -102,10 +103,12 @@ function mountFarm(root: HTMLElement): () => void {
   /* ───── Durum ───── */
   const cam: IsoCamera = makeFarmCamera();
   let W = 1, Hh = 1, dpr = 1;
-  let view: View = defaultView(cam, 390);
+  let view: View = defaultView(cam, 390, farmBounds(getSave().farm.areaLevel));
   let viewInit = false;
   let sel: string | null = null;
+  let selDecor: string | null = null;
   let place: Placement | null = null;
+  let fencePath: FenceCell[] = [];
   let t = 0;
   const floats: Float[] = [];
   let theme: ThemeId = 'meadow';
@@ -122,25 +125,64 @@ function mountFarm(root: HTMLElement): () => void {
     const r = fitCanvas(canvas, getSave().settings.quality === 'low' ? 1 : 2);
     W = r.w; Hh = r.h; dpr = r.dpr;
     if (!viewInit && W > 10) {
-      view = defaultView(cam, W); viewInit = true;
+      view = defaultView(cam, W, farmBounds(getSave().farm.areaLevel)); viewInit = true;
       const barn = getSave().farm.buildings.find(b => b.kind === 'barn');
       if (barn) { const f = footprint(barn); view.cx = f.x + f.w / 2; view.cy = f.y + f.d / 2; }
     }
-    view = clampView(view, cam, W);
+    view = clampView(view, cam, W, farmBounds(getSave().farm.areaLevel));
   }
   const ro = new ResizeObserver(layout);
   ro.observe(canvas);
   layout();
 
-  function setView(v: View): void { view = clampView(v, cam, W); }
+  function setView(v: View): void { view = clampView(v, cam, W, farmBounds(getSave().farm.areaLevel)); }
 
   /* ───── Seçim ───── */
   function select(id: string | null): void {
     if (sel === id) return;
-    sel = id; refreshSel();
+    sel = id; selDecor = null; refreshSel();
     if (id) { sfx('tap'); haptic(8); }
   }
 
+  function selectDecor(id: string | null): void {
+    if (selDecor === id && !sel) return;
+    sel = null; selDecor = id; refreshSel();
+    if (id) { sfx('tap'); haptic(8); }
+  }
+
+  function pickedDecor(sx: number, sy: number): SceneryItem | null {
+    let best: SceneryItem | null = null, bestD = Infinity;
+    for (const d of decor) {
+      const tall = d.kind === 'tree' || d.kind === 'pine';
+      const radius = tall ? 1.02 : d.kind === 'pond' ? 0.86 : 0.68;
+      // Ağaç tepeleri zeminden yüksekte çizildiği için hem zemin hem taç yüksekliğinde örnekle.
+      const topZ = d.kind === 'tree' ? 1.85 : d.kind === 'pine' ? 1.65 : d.kind === 'lamp' || d.kind === 'banner' ? 0.9 : d.kind === 'sign' ? 0.45 : d.kind === 'snowman' ? 0.55 : 0.25;
+      const samples = [0, topZ * 0.55, topZ];
+      let dist = Infinity;
+      for (const z of samples) {
+        const g = cam.unproject(sx, sy, z);
+        dist = Math.min(dist, Math.hypot(g.x - d.x, g.y - d.y));
+      }
+      if (dist <= radius && dist < bestD) { best = d; bestD = dist; }
+    }
+    return best;
+  }
+
+  function doClearDecor(d: SceneryItem): void {
+    if (!d.id) return;
+    const r = update(s => clearDecor(s, d.id!, d.kind));
+    if (!r.ok) { shell.toast(r.reason ?? 'Dekor sökülemedi.', 'warn'); sfx('error'); return; }
+    const c = d.kind === 'tree' || d.kind === 'pine' ? 1.2 : 0.45;
+    decor = decor.filter(x => x.id !== d.id);
+    selDecor = null; refreshSel();
+    float(d.x, d.y, c, r.gold > 0 ? `+${fmtNum(r.gold)} altın` : 'Temizlendi', '#FFE27A');
+    sfx('clear'); haptic(14);
+  }
+
+  function decorName(kind: SceneryKind): string {
+    const names: Record<SceneryKind, string> = { tree: 'Ağaç', pine: 'Çam ağacı', bush: 'Çalı', rock: 'Kaya', flowers: 'Çiçek', haystack: 'Saman yığını', pond: 'Gölet', mushroom: 'Mantar', snowman: 'Kardan adam', sign: 'Tabela', lamp: 'Fener', crate: 'Sandık', stump: 'Kütük', banner: 'Bayrak' };
+    return names[kind];
+  }
   function float(wx: number, wy: number, wz: number, text: string, color = '#FFE27A'): void { floats.push({ wx, wy, wz, text, color, born: t }); }
   const centerOf = (b: BuildingInst): { x: number; y: number } => { const f = footprint(b); return { x: f.x + f.w / 2, y: f.y + f.d / 2 }; };
 
@@ -151,7 +193,7 @@ function mountFarm(root: HTMLElement): () => void {
     if (r.ok) {
       const n = r.gold + r.essence;
       float(c.x, c.y, buildingHeight(b.kind, b.level) + 0.4, '+' + fmtNum(n), r.gold ? '#FFE27A' : '#E4CFFF');
-      sfx('coin'); haptic(12);
+      sfx('collect'); haptic(12);
     } else { shell.toast(r.reason ?? 'Toplanamadı.', 'warn'); sfx('error'); }
   }
   function doUpgrade(b: BuildingInst): void {
@@ -190,28 +232,68 @@ function mountFarm(root: HTMLElement): () => void {
     const s = getSave();
     let x = p.x, y = p.y;
     if (x == null || y == null) {
-      const spot = findFreeSpot(s.farm.buildings, p.kind, p.rot, { x: view.cx, y: view.cy });
+      const spot = findFreeSpot(s.farm.buildings, p.kind, p.rot, { x: view.cx, y: view.cy }, farmBounds(s.farm.areaLevel));
       if (!spot) { shell.toast('Üste boş alan kalmadı.', 'warn'); return; }
       x = spot.x; y = spot.y;
     }
     place = { mode: p.mode, kind: p.kind, id: p.id, x, y, rot: p.rot };
-    sel = null; refreshSel(); refreshPlace();
+    fencePath = p.kind === 'fence' && p.mode === 'new' ? [{ x, y }] : [];
+    sel = null; selDecor = null; refreshSel(); refreshPlace();
   }
   function placementCheck(): { ok: boolean; reason?: string } {
     if (!place) return { ok: false };
     const s = getSave();
-    return canPlace(s.farm.buildings, place.kind, place.x, place.y, place.rot, place.id);
+    const bounds = farmBounds(s.farm.areaLevel);
+    if (place.kind === 'fence' && place.mode === 'new') {
+      if (fencePath.length > 0) {
+        const limit = limitFor('fence', barnLevel(s.farm.buildings));
+        if (countKind(s.farm.buildings, 'fence') + fencePath.length > limit) return { ok: false, reason: `En fazla ${limit} çit kurabilirsin.` };
+        const unitCost = levelDef('fence', 1).cost;
+        if (s.res.gold < unitCost * fencePath.length) return { ok: false, reason: `Bu çizgi için ${fmtNum(unitCost * fencePath.length)} altın gerekiyor.` };
+        const virtual = [...s.farm.buildings];
+        for (let i = 0; i < fencePath.length; i++) {
+          const c = fencePath[i], check = canPlace(virtual, 'fence', c.x, c.y, 0, undefined, bounds);
+          if (!check.ok) return check;
+          virtual.push({ id: `preview_${i}`, kind: 'fence', x: c.x, y: c.y, level: 1, rot: 0 });
+        }
+        return { ok: true };
+      }
+    }
+    return canPlace(s.farm.buildings, place.kind, place.x, place.y, place.rot, place.id, bounds);
   }
   function movePlacementTo(sx: number, sy: number): void {
     if (!place) return;
     const g = groundPoint(cam, sx, sy);
-    const p = snapPlacement(place.kind, g.x, g.y, place.rot);
-    if (p.x !== place.x || p.y !== place.y) { place.x = p.x; place.y = p.y; refreshPlace(); }
+    const p = snapPlacement(place.kind, g.x, g.y, place.rot, farmBounds(getSave().farm.areaLevel));
+    if (place.kind === 'fence' && place.mode === 'new' && fencePath.length) {
+      const last = fencePath[fencePath.length - 1];
+      const targetKey = `${p.x},${p.y}`;
+      const existingIndex = fencePath.findIndex(c => `${c.x},${c.y}` === targetKey);
+      if (existingIndex >= 0) fencePath = fencePath.slice(0, existingIndex + 1);
+      else {
+        let x = last.x, y = last.y;
+        while (x !== p.x || y !== p.y) {
+          const dx = p.x - x, dy = p.y - y;
+          if (Math.abs(dx) >= Math.abs(dy) && dx !== 0) x += Math.sign(dx);
+          else if (dy !== 0) y += Math.sign(dy);
+          const k = `${x},${y}`;
+          if (!fencePath.some(c => `${c.x},${c.y}` === k)) fencePath.push({ x, y });
+          if (fencePath.length > 64) break;
+        }
+      }
+      place.x = fencePath[fencePath.length - 1].x; place.y = fencePath[fencePath.length - 1].y; refreshPlace();
+    } else if (p.x !== place.x || p.y !== place.y) { place.x = p.x; place.y = p.y; refreshPlace(); }
   }
   function confirmPlacement(): void {
     if (!place) return;
     const p = place, ok = placementCheck();
     if (!ok.ok) { shell.toast(ok.reason ?? 'Buraya yerleştirilemez.', 'warn'); sfx('error'); return; }
+    if (p.kind === 'fence' && p.mode === 'new') {
+      const r = update(s => buildFencePath(s, fencePath, now()));
+      if (!r.ok) { shell.toast(r.reason ?? 'Çitler kurulamadı.', 'warn'); sfx('error'); return; }
+      const last = r.buildings[r.buildings.length - 1];
+      sfx('build'); haptic(16); place = null; fencePath = []; sel = last?.id ?? null; refreshPlace(); refreshSel(); return;
+    }
     if (p.mode === 'move') {
       const r = update(s => moveBuilding(s, p.id!, p.x, p.y, p.rot));
       if (r.ok) { sfx('build'); haptic(12); place = null; sel = p.id ?? null; refreshPlace(); refreshSel(); } else shell.toast(r.reason ?? 'Taşınamadı.', 'warn');
@@ -223,14 +305,14 @@ function mountFarm(root: HTMLElement): () => void {
     const b = r.building!;
     // Çit sürekli döşenir: bir sonraki çit yanına gelir (altın yettiği sürece).
     if (p.kind === 'fence' && canBuild(getSave(), 'fence').ok) {
-      const next = findFreeSpot(getSave().farm.buildings, 'fence', 0, { x: p.x + 1, y: p.y });
+      const next = findFreeSpot(getSave().farm.buildings, 'fence', 0, { x: p.x + 1, y: p.y }, farmBounds(getSave().farm.areaLevel));
       if (next) { place = { ...p, x: next.x, y: next.y }; refreshPlace(); return; }
     }
     place = null; sel = b.id; refreshPlace(); refreshSel();
   }
   function cancelPlacement(): void {
     const id = place?.id ?? null;
-    place = null; refreshPlace();
+    place = null; fencePath = []; refreshPlace();
     if (id) { sel = id; refreshSel(); }
   }
 
@@ -242,7 +324,7 @@ function mountFarm(root: HTMLElement): () => void {
     const sq = def.w === def.d;
     const info = h('div', { class: 'fh-pinfo' },
       h('b', null, place.mode === 'move' ? `${def.name} · taşı` : def.name),
-      h('small', { class: chk.ok ? '' : 'bad' }, chk.ok ? (place.mode === 'move' ? 'Parmağınla sürükle' : `${fmtNum(l.cost)} altın • ${l.time ? fmtDur(l.time) : 'anında'}`) : (chk.reason ?? '')));
+      h('small', { class: chk.ok ? '' : 'bad' }, chk.ok ? (place.mode === 'move' ? 'Parmağınla sürükle' : place.kind === 'fence' ? `${fencePath.length} çit • ${fmtNum(l.cost * fencePath.length)} altın · sürükleyerek uzat` : `${fmtNum(l.cost)} altın • ${l.time ? fmtDur(l.time) : 'anında'}`) : (chk.reason ?? '')));
     const cancel = btn(icon('cross'), { kind: 'red', size: 'sm', round: true, onClick: cancelPlacement });
     cancel.setAttribute('aria-label', 'Vazgeç');
     const ok = btn(icon('check'), { kind: 'green', size: 'sm', round: true, disabled: !chk.ok, onClick: confirmPlacement });
@@ -263,8 +345,15 @@ function mountFarm(root: HTMLElement): () => void {
   function refreshSel(): void {
     const b = buildingOf(sel);
     if (sel && !b) sel = null;
-    selBar.classList.toggle('hidden', !b);
-    bottom.classList.toggle('hidden', !!place || !!b);
+    const d = selDecor ? decor.find(x => x.id === selDecor) : undefined;
+    selBar.classList.toggle('hidden', !b && !d);
+    bottom.classList.toggle('hidden', !!place || !!b || !!d);
+    if (!b && d) {
+      const reward = decorReward(d.kind);
+      const title = h('div', { class: 'fh-stitle' }, h('b', null, decorName(d.kind)), h('span', { class: 'pill pill-green' }, 'Sökülebilir'), btn(icon('close'), { kind: 'red', size: 'sm', round: true, class: 'fh-sclose', onClick: () => selectDecor(null) }));
+      const acts = h('div', { class: 'fh-sacts' }, btn(lbl('trash', 'Sök'), { kind: 'yellow', size: 'sm', sub: `+${fmtNum(reward)} altın`, onClick: () => doClearDecor(d) }));
+      selBar.replaceChildren(title, acts); return;
+    }
     if (!b) { selBar.replaceChildren(); return; }
     const s = getSave(), tms = now(), def = BUILDING_MAP[b.kind], st = buildStatus(b, tms);
     const title = h('div', { class: 'fh-stitle' },
@@ -309,7 +398,29 @@ function mountFarm(root: HTMLElement): () => void {
       });
       return card;
     });
-    shell.sheet({ title: 'Mağaza', body: h('div', { class: 'shop-grid' }, ...cards) });
+    const exp = expansionInfo(s);
+    const currentBounds = farmBounds(s.farm.areaLevel), nextBounds = farmBounds(exp.nextLevel);
+    const unclearedForExpansion = decor.filter(d => {
+      const x = Math.floor(d.x), y = Math.floor(d.y);
+      return x >= nextBounds.min && y >= nextBounds.min && x < nextBounds.max && y < nextBounds.max
+        && !(x >= currentBounds.min && y >= currentBounds.min && x < currentBounds.max && y < currentBounds.max);
+    });
+    const expansionCard = exp.maxed ? null : h('button', { class: 'shop-card shop-expansion', type: 'button' },
+      h('div', { class: 'shop-expansion-art' }, '↗'), h('b', null, `Üs alanını genişlet · ${exp.nextLevel}/2`),
+      h('span', { class: 'shop-cost' }, icon('gold'), h('span', { class: 'num' }, fmtNum(exp.cost)), h('small', null, 'tek seferlik')),
+      h('small', { class: !exp.ok || unclearedForExpansion.length ? 'bad' : 'muted-text' },
+        !exp.ok ? (exp.reason ?? '') : unclearedForExpansion.length ? `Önce ${unclearedForExpansion.length} kenar dekorunu sök` : 'Yeni yapı halkasını aç'));
+    expansionCard?.addEventListener('click', async () => {
+      if (!exp.ok) { shell.toast(exp.reason ?? 'Şimdi genişletilemez.', 'warn'); return; }
+      if (unclearedForExpansion.length) { shell.toast(`Önce yeni açılacak kenardaki ${unclearedForExpansion.length} dekoru sök.`, 'warn'); return; }
+      const yes = await shell.confirm({ title: 'Üs alanını genişlet', text: `${fmtNum(exp.cost)} altın harcayarak çevrede yeni bir yapı halkası açılacak. Bu işlem geri alınamaz.`, yes: 'Genişlet', no: 'Vazgeç' });
+      if (!yes) return;
+      const result = update(save => expandFarm(save));
+      if (!result.ok) { shell.toast(result.reason ?? 'Alan genişletilemedi.', 'warn'); return; }
+      view = clampView(view, cam, W, farmBounds(getSave().farm.areaLevel));
+      groundKey = ''; shell.closeTopOverlay(); sfx('upgrade'); haptic(18); shell.toast('Üs alanı genişletildi!', 'ok');
+    });
+    shell.sheet({ title: 'Mağaza', body: h('div', { class: 'shop-grid' }, expansionCard, ...cards) });
   }
 
   /* ───── Girdi (dokunma / fare) ───── */
@@ -366,7 +477,11 @@ function mountFarm(root: HTMLElement): () => void {
     if (place) { movePlacementTo(sx, sy); return; }
     const s = getSave(), tms = now();
     const b = pickBuilding(cam, s.farm.buildings, sx, sy, heightOf);
-    if (!b) { select(null); return; }
+    if (!b) {
+      const d = pickedDecor(sx, sy);
+      if (d?.id) selectDecor(d.id); else { selectDecor(null); select(null); }
+      return;
+    }
     if (producerBubble(b, tms).show) { doCollect(b); return; }
     select(b.id);
   }
@@ -388,26 +503,27 @@ function mountFarm(root: HTMLElement): () => void {
   const offTick = onTick(() => { refreshHud(); if (sel) refreshSel(); });
   const offDone = on<string[]>('buildingDone', ids => {
     const s = getSave();
-    for (const id of ids ?? []) { const b = s.farm.buildings.find(x => x.id === id); if (b) { const c = centerOf(b); float(c.x, c.y, buildingHeight(b.kind, b.level) + 0.4, 'Hazır!', '#BFF2A8'); sfx('ok'); } }
+    for (const id of ids ?? []) { const b = s.farm.buildings.find(x => x.id === id); if (b) { const c = centerOf(b); float(c.x, c.y, buildingHeight(b.kind, b.level) + 0.4, 'Hazır!', '#BFF2A8'); sfx('buildComplete'); } }
   });
   refreshHud(); refreshSel(); refreshPlace();
 
   /* ───── Çizim ───── */
   function ensureCaches(): void {
     const s = getSave();
-    const dk = theme + ':' + s.raid.seed;
-    if (dk !== decorKey) { decor = makeFarmDecor(theme, s.raid.seed); decorKey = dk; }
+    const clearedKey = (s.farm.clearedDecor ?? []).slice().sort().join(',');
+    const dk = theme + ':' + s.raid.seed + ':' + clearedKey;
+    if (dk !== decorKey) { const cleared = new Set(s.farm.clearedDecor ?? []); decor = makeFarmDecor(theme, s.raid.seed).filter(d => !d.id || !cleared.has(d.id)); decorKey = dk; }
     const bk = `${theme}|${W}x${Hh}|${dpr}`;
     if (!backdrop || bk !== backdropKey) {
       backdrop = document.createElement('canvas'); backdrop.width = Math.round(W * dpr); backdrop.height = Math.round(Hh * dpr);
       const c = backdrop.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawWorldBackdrop(c, W, Hh, theme); backdropKey = bk;
     }
-    const gk = `${bk}|${cam.scale.toFixed(3)}|${cam.ox.toFixed(1)}|${cam.oy.toFixed(1)}`;
+    const gk = `${bk}|${cam.scale.toFixed(3)}|${cam.ox.toFixed(1)}|${cam.oy.toFixed(1)}|area${s.farm.areaLevel ?? 0}`;
     if (!groundC || gk !== groundKey) {
       groundC = document.createElement('canvas'); groundC.width = Math.round(W * dpr); groundC.height = Math.round(Hh * dpr);
       const c = groundC.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawFarmGround(c, cam, theme, GRID_W, GRID_H, 0); groundKey = gk;
+      drawFarmGround(c, cam, theme, GRID_W, GRID_H, 0, farmBounds(s.farm.areaLevel)); groundKey = gk;
     }
   }
 
@@ -438,6 +554,15 @@ function mountFarm(root: HTMLElement): () => void {
         const ic = iconImg(b.kind === 'lab' ? 'essence' : 'gold'); if (ic) ctx.drawImage(ic, x - 12, y - 12, 24, 24);
         if (bub.full) { ctx.beginPath(); ctx.arc(x, y, r + 3 + Math.sin(anim * 6) * 1.5, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,226,122,.9)'; ctx.lineWidth = 2; ctx.stroke(); }
       }
+      const upgrade = upgradeInfo(getSave(), b.id);
+      if (upgrade.ok && !sel) {
+        const bob = Math.sin(anim * 4 + b.x * 0.7 + b.y) * 2.5;
+        const x = top.x, y = top.y - 42 + bob;
+        ctx.save();
+        ctx.shadowColor = 'rgba(54,190,72,.7)'; ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x + 10, y - 1); ctx.lineTo(x + 4, y - 1); ctx.lineTo(x + 4, y + 9); ctx.lineTo(x - 4, y + 9); ctx.lineTo(x - 4, y - 1); ctx.lineTo(x - 10, y - 1); ctx.closePath();
+        ctx.fillStyle = '#7EE45F'; ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+      }
     }
     for (let i = floats.length - 1; i >= 0; i--) {
       const f = floats[i], age = anim - f.born;
@@ -453,13 +578,22 @@ function mountFarm(root: HTMLElement): () => void {
     if (!place) return;
     // ızgara
     ctx.save(); ctx.lineWidth = 1;
-    for (let j = BUILD_MIN; j < BUILD_MAX; j++) for (let i = BUILD_MIN; i < BUILD_MAX; i++) groundRect(ctx, cam, i, j, 1, 1, null, 'rgba(255,255,255,.22)', 1);
+    const bounds = farmBounds(getSave().farm.areaLevel);
+    for (let j = bounds.min; j < bounds.max; j++) for (let i = bounds.min; i < bounds.max; i++) groundRect(ctx, cam, i, j, 1, 1, null, 'rgba(255,255,255,.22)', 1);
     ctx.restore();
-    const cells = placementCells(buildings, place.kind, place.x, place.y, place.rot, place.id);
-    for (const c of cells) groundRect(ctx, cam, c.x, c.y, 1, 1, c.ok ? 'rgba(88,185,90,.55)' : 'rgba(217,101,82,.6)', 'rgba(255,255,255,.55)', 1.5);
-    ctx.save(); ctx.globalAlpha = 0.82;
-    drawBuilding(ctx, cam, place.kind, place.x, place.y, { level: place.mode === 'move' ? Math.max(1, buildingOf(place.id ?? null)?.level ?? 1) : 1, rot: place.rot, t: anim, theme, fill: 0.5 });
-    ctx.restore();
+    if (place.kind === 'fence' && place.mode === 'new') {
+      const valid = placementCheck().ok;
+      for (const c of fencePath) groundRect(ctx, cam, c.x, c.y, 1, 1, valid ? 'rgba(88,185,90,.52)' : 'rgba(217,101,82,.58)', 'rgba(255,255,255,.65)', 1.5);
+      ctx.save(); ctx.globalAlpha = 0.82;
+      for (const c of fencePath) drawBuilding(ctx, cam, 'fence', c.x, c.y, { level: 1, t: anim, theme, fill: 0.5 });
+      ctx.restore();
+    } else {
+      const cells = placementCells(buildings, place.kind, place.x, place.y, place.rot, place.id, bounds);
+      for (const c of cells) groundRect(ctx, cam, c.x, c.y, 1, 1, c.ok ? 'rgba(88,185,90,.55)' : 'rgba(217,101,82,.6)', 'rgba(255,255,255,.55)', 1.5);
+      ctx.save(); ctx.globalAlpha = 0.82;
+      drawBuilding(ctx, cam, place.kind, place.x, place.y, { level: place.mode === 'move' ? Math.max(1, buildingOf(place.id ?? null)?.level ?? 1) : 1, rot: place.rot, t: anim, theme, fill: 0.5 });
+      ctx.restore();
+    }
   }
 
   function frame(dt: number): void {
@@ -503,7 +637,7 @@ function mountFarm(root: HTMLElement): () => void {
   if (/[?&]debug=1/.test(location.search)) {
     (window as unknown as Record<string, unknown>).__farm = {
       select: (id: string | null) => select(id), shop: openShop, setView: (v: Partial<View>) => setView({ ...view, ...v }), view: () => view,
-      place: (kind: BuildingKind) => startPlacement({ mode: 'new', kind, rot: 0 }), cam: () => cam, W: () => W, fit: () => fitScale(cam, W),
+      place: (kind: BuildingKind) => startPlacement({ mode: 'new', kind, rot: 0 }), cam: () => cam, W: () => W, fit: () => fitScale(cam, W, farmBounds(getSave().farm.areaLevel)),
     };
   }
 

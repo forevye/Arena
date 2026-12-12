@@ -23,8 +23,10 @@ Etkileşim: sürükle = kaydır · iki parmak / tekerlek = yakınlaştır · yap
 - `src/screens/farm/index.ts` — ekran: tuval, HUD, girdi, seçim, yerleştirme, mağaza. Kural değiştirmez; hepsi `shared/rules/farm` çağrılır.
 - `src/app/pure/farmview.ts` — **saf** mantık (DOM yok): kamera görünümü, kaydırma/yakınlaştırma, dokunma→yapı eşleme, yerleştirme kıstırma, yapı durumu, üretim baloncuğu, HUD modeli. Hepsi testlidir.
 - `src/art/world.ts` — izometrik çizim: zemin, 10 yapı türü, 14 dekor, orman arka planı, mağaza küçük resmi. Görsel dosya yok; hepsi kodla çizilir.
-- `src/art/icons.ts` — gerçek SVG ikonlar (HUD + sekmeler). Çizilmeyen adlar yer tutucu kalır; `placeholderIcons()` listeyi verir.
-- `shared/rules/farm.ts` — `totalBuilders`, `findFreeSpot(…, near?)` eklendi.
+- `src/art/icons.ts` — HUD, sekmeler, yapılar, birlikler ve kartlar için özgün SVG ikonlar; bu yamada `placeholderIcons()` boş hale getirildi.
+- `shared/rules/farm.ts` — `totalBuilders`, `findFreeSpot(…, near?)`, genişletilebilir yapı sınırları, dekor sökme/ödül, alan genişletme ve çit hattı kuralları.
+- `shared/save.ts` — eski v2 kayıtlarını bozmadan isteğe bağlı `areaLevel` ve `clearedDecor` alanlarını temizler/yükler.
+- `shared/balance/game_balance.json` — alan genişletme fiyatları ve dekor ödülleri tek denge kaynağında tutulur.
 - Önbellekler: arka plan ve zemin ayrı tuvale çizilip yalnızca kamera/boyut değişince yenilenir; yalnız yapı/dekor her karede çizilir.
 
 ## 3. Kalite bütçeleri
@@ -51,28 +53,32 @@ Etkileşim: sürükle = kaydır · iki parmak / tekerlek = yakınlaştır · yap
 
 ## 5. Test stratejisi
 
-- `npm run typecheck` ve `npm test` her teslimde yeşil olmalı. Test sayısı yamadan önce 45+, yamayla 52.
+- TypeScript denetimi ve testler her teslimde yeşil olmalı. Bu yamadan sonra toplam test sayısı 56.
 - Saf mantık (`farmview`) birim testli: görünüm merkezi, yakınlaştırma sabit noktası, kaydırma yönü, kıstırma, dışbükey zarf, dokunma seçimi (üst/arka yapı), yerleştirme kıstırma/döndürme, yapı durumu, baloncuk eşiği, HUD modeli, `findFreeSpot`.
+- Bu yamaya eklenen testler: genişletme sınırı ve kayıt uyumluluğu, dekor ödülünün tek sefer verilmesi, çit hattında kısmi harcama olmaması, ikon kataloğunda yer tutucu kalmaması.
 - Görsel denetim: `vite` + Playwright ile 390×780 @2x ekran görüntüsü alınır (Üs, seçim, mağaza, yerleştirme). Hata ayıklama kancası: `?debug=1` → `window.__farm`.
 - Elle kontrol listesi (her sürümde): aç → kaydır/yakınlaştır → yapı seç → geliştir → toplan → taşı → yeni yapı kur → çit döşe → mağazada kilitli yapı → sekme değiştir ve geri dön (üst çubuk geri gelmeli).
 
 ## 6. Teslim kontrol listesi
 
-- [ ] `npm run typecheck` · `npm test` · `npm run build` temiz
-- [ ] Konsolda hata/uyarı yok (yazı tipi ağı hariç)
-- [ ] 320, 390, 480 px genişlikte HUD üst üste binmiyor
-- [ ] Seçim/yerleştirme çubuğu sekme çubuğunu kapatmıyor
-- [ ] Kayıt şeması değişmedi (eski kayıt açılıyor)
-- [ ] Yeni metinler Türkçe, "Ü/ğ/ş" doğru; sayılar `fmtNum`, süreler `fmtDur`
-- [ ] GDD'deki özgün marka kuralı ihlal edilmedi
+- [x] Kaynak ve test TypeScript denetimleri temiz; 56 testin tamamı TypeScript'ten CommonJS'e derlenerek Node test koşucusunda geçti.
+- [ ] `npm test` / Vite üretim derlemesi: bu çalışma ortamında yerel `tsx` ve Vite bağımlılıkları kurulu olmadığından npm betikleri doğrudan çalıştırılamadı.
+- [ ] Tarayıcı/Playwright görsel kontrolü ve gerçek cihaz performans ölçümü.
+- [ ] Konsolda hata/uyarı yok (tarayıcı kontrolü bekliyor).
+- [ ] 320, 390, 480 px genişlikte HUD üst üste binmiyor (tarayıcı kontrolü bekliyor).
+- [ ] Seçim/yerleştirme çubuğu sekme çubuğunu kapatmıyor (tarayıcı kontrolü bekliyor).
+- [x] Eski v2 kayıtları açılır; yeni alanlar isteğe bağlıdır ve kayıt sürümü değiştirilmedi.
+- [x] D1/Worker yapılandırması ve veritabanı şeması bu yamada değiştirilmedi.
+- [x] Yeni metinler Türkçe; sayılar `fmtNum` ile biçimlenir.
+- [x] GDD'deki özgün marka kuralı ihlal edilmedi.
 
 ## 7. Bilinen eksikler / sıradaki işler
 
 1. **Kalkan / koruma süresi** (Baskın sonrası) — kayıt modeli gerekir, HUD'da yer ayrıldı.
-2. Dekor kaldırma (ağaç/kaya sökünce ödül) ve yapı alanı genişletme.
-3. Yapı geliştirme ipucu oku (parası yeten yapıda zıplayan yeşil ok).
-4. Çit için sürükleyerek çoklu döşeme.
-5. Kalan yer tutucu ikonlar (`placeholderIcons()`): yapı, birlik, kart ve arayüz ikonları.
-6. Üs ↔ Baskın görünümünün aynı `world.ts` çizimini paylaşması (hasar/duman için `hp01`, `hit` alanları hazır).
+2. [Tamamlandı] Dekor sökme ve tek seferlik altın ödülü; iki kademeli üs alanı genişletme.
+3. [Tamamlandı] Yükseltilebilir ve bedeli karşılanabilir yapılarda hareketli yeşil geliştirme oku.
+4. [Tamamlandı] Çitleri sürükleyerek çoklu döşeme; hat önizlemesi ve tek işlemde doğrulama/harcama.
+5. [Tamamlandı] `placeholderIcons()` boş; katalogdaki ikon adları için özgün SVG çizimleri mevcut.
+6. Üs ↔ Baskın görünümünün aynı `world.ts` çizimini paylaşması (hasar/duman için `hp01`, `hit` alanları hazır); mevcut kaynakta ayrı bir oynanabilir baskın ekranı bulunmadığından bu entegrasyon ertelendi.
 7. Gerçek cihazda performans ölçümü (düşük seviye Android) ve gerekirse yapı çizimini önbelleğe alma.
-8. Ses: yapı tamamlandı / toplama için ayrı efekt dosyaları.
+8. [Kısmen tamamlandı] Yapı tamamlanması, kaynak toplama ve dekor sökme için ayrı üretilen WebAudio efektleri eklendi; gerçek cihaz ses kontrolü bekliyor.

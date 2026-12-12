@@ -100,3 +100,7 @@
 
 .fh-lbl { display: inline-flex; align-items: center; gap: 4px; }
 .fh-sacts > .btn .fh-lbl { flex-direction: column; gap: 0; font-size: .8rem; }
+
+/* Üs alanı genişletme kartı */
+.shop-expansion { border: 1px solid rgba(116, 205, 111, .55); background: linear-gradient(135deg, rgba(84, 164, 81, .18), rgba(241, 205, 112, .12)); }
+.shop-expansion-art { display: grid; place-items: center; min-height: 76px; border-radius: 12px; color: #9ce779; font-size: 42px; font-weight: 900; text-shadow: 0 2px 0 #34222B; background: radial-gradient(circle, rgba(122, 206, 99, .28), rgba(122, 206, 99, .04)); }

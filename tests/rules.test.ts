@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ANIMALS, CARDS, MAX_ANIMALS, DECK_SIZE, addToReserve, armyTotal, checkArmy, checkDeck, checkDeckArmy, suggestReserve, ReserveTracker, removeFromReserve } from '../shared/rules';
-import { canPlace, build, defaultFarm, placementCells, findFreeSpot } from '../shared/rules/farm';
+import { canPlace, build, buildFencePath, clearDecor, defaultFarm, expandFarm, expansionInfo, farmBounds, placementCells, findFreeSpot } from '../shared/rules/farm';
 import { upgradeCard, upgradeCheck, grantCard, copiesNeeded } from '../shared/rules/cards';
-import { newSave } from '../shared/save';
+import { newSave, normalizeSave } from '../shared/save';
+import { placeholderIcons } from '../src/art/icons';
 
 const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
 
@@ -178,4 +179,55 @@ test('Çiftlik inşası: altın düşer, süre varsa çırak ister', () => {
   assert.equal(build(s, 'fence', 4, 12, 0, NOW).ok, false, 'aynı yere ikinci kez');
   s.res.gold = 0;
   assert.equal(build(s, 'fence', 5, 12, 0, NOW).ok, false, 'altın yok');
+});
+
+
+test('Üs alanı genişletme: eski sınır korunur, yükseltme yeni halkayı açar', () => {
+  const s = newSave(NOW);
+  assert.deepEqual(farmBounds(s.farm.areaLevel), { min: 2, max: 14 });
+  const locked = expansionInfo(s);
+  assert.equal(locked.ok, false);
+  s.res.gold = 5000;
+  const expanded = expandFarm(s);
+  assert.equal(expanded.ok, true);
+  assert.deepEqual(farmBounds(s.farm.areaLevel), { min: 1, max: 15 });
+  assert.equal(canPlace(s.farm.buildings, 'fence', 1, 1, 0, undefined, farmBounds(s.farm.areaLevel)).ok, true);
+  const edgeBuild = build(s, 'fence', 1, 1, 0, NOW);
+  assert.equal(edgeBuild.ok, true, 'genişletilen kenarda gerçekten yapı kurulabilmeli');
+  assert.deepEqual([edgeBuild.building?.x, edgeBuild.building?.y], [1, 1]);
+  const restored = normalizeSave(JSON.parse(JSON.stringify(s)), NOW + 1);
+  assert.equal(restored.farm.areaLevel, 1);
+  assert.equal(restored.res.gold, s.res.gold);
+});
+
+test('Dekor sökme: ödül bir kez verilir ve kimlik kayda eklenir', () => {
+  const s = newSave(NOW);
+  const before = s.res.gold;
+  const first = clearDecor(s, 'd:meadow:0:0', 'tree');
+  assert.equal(first.ok, true);
+  assert.ok(first.gold > 0);
+  assert.equal(s.farm.clearedDecor?.includes('d:meadow:0:0'), true);
+  const second = clearDecor(s, 'd:meadow:0:0', 'tree');
+  assert.equal(second.ok, false);
+  assert.equal(s.res.gold, before + first.gold);
+  const restored = normalizeSave(JSON.parse(JSON.stringify(s)), NOW + 1);
+  assert.equal(restored.farm.clearedDecor?.includes('d:meadow:0:0'), true);
+});
+
+test('Çit hattı: çoklu döşeme tek işlemde kurulur, hatalı hat kısmi harcama yapmaz', () => {
+  const s = newSave(NOW);
+  const spot = findFreeSpot(s.farm.buildings, 'fence')!;
+  const before = s.res.gold;
+  const result = buildFencePath(s, [{ x: spot.x, y: spot.y }, { x: spot.x + 1, y: spot.y }], NOW);
+  assert.equal(result.ok, true, result.reason);
+  assert.equal(result.buildings.length, 2);
+  assert.equal(s.res.gold, before - 20);
+  const gold = s.res.gold;
+  const invalid = buildFencePath(s, [{ x: -10, y: -10 }, { x: -9, y: -10 }], NOW);
+  assert.equal(invalid.ok, false);
+  assert.equal(s.res.gold, gold);
+});
+
+test('Tüm ikon adları özgün SVG çizimine sahiptir; harfli yer tutucu kalmadı', () => {
+  assert.deepEqual(placeholderIcons(), []);
 });

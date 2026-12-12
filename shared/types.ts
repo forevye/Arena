@@ -99,7 +99,7 @@ export interface SaveData {
   army: { reserve: Record<string, number> };
   deck: string[];
   raidSpells: string[];
-  farm: { buildings: BuildingInst[]; nextId: number };
+  farm: { buildings: BuildingInst[]; nextId: number; /** İsteğe bağlı alan genişletmesi (eski v2 kayıtlarında yoktur). */ areaLevel?: 0 | 1 | 2; /** Sökülen çevre dekorlarının kararlı kimlikleri. */ clearedDecor?: string[] };
   chests: (ChestSlot | null)[];
   freeChestAt: number;
   daily: { lastClaimDay: string; streak: number };

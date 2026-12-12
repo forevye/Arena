@@ -2,7 +2,7 @@
 import type { BuildingInst, BuildingKind, BotFarmSave, ChestSlot, ChestType, SaveData } from './types';
 import { mulberry32, type Rng } from './rng';
 import { B, BUILDING_MAP, CARD_MAP, DECK_SIZE, MAX_ANIMALS, isAnimal } from './rules/data';
-import { defaultFarm, canPlace, isProducer, levelDef } from './rules/farm';
+import { defaultFarm, canPlace, farmBounds, isProducer, levelDef } from './rules/farm';
 import { addChest, ensureQuests } from './rules/progress';
 import { armyTotal, checkDeck, sanitizeReserveToDeck, suggestReserve } from './rules/army';
 
@@ -74,6 +74,8 @@ function cleanFarm(raw: unknown, now: number, fallback: SaveData['farm']): SaveD
   if (!isObj(raw) || !Array.isArray(raw.buildings)) return fallback;
   const out: BuildingInst[] = [];
   let nextId = int(raw.nextId, 0, 0, 1e6);
+  const areaLevel = int(raw.areaLevel, 0, 0, 2) as 0 | 1 | 2;
+  const bounds = farmBounds(areaLevel);
   for (const r of raw.buildings) {
     if (!isObj(r)) continue;
     const kind = r.kind as BuildingKind;
@@ -81,7 +83,7 @@ function cleanFarm(raw: unknown, now: number, fallback: SaveData['farm']): SaveD
     const d = BUILDING_MAP[kind];
     const rot: 0 | 1 = r.rot === 1 ? 1 : 0;
     const x = int(r.x, 0), y = int(r.y, 0);
-    if (!canPlace(out, kind, x, y, rot).ok) continue;
+    if (!canPlace(out, kind, x, y, rot, undefined, bounds).ok) continue;
     const up = isObj(r.upgrading) ? { toLevel: int(r.upgrading.toLevel, 1, 1, d.maxLevel), endsAt: num(r.upgrading.endsAt, now), startedAt: num(r.upgrading.startedAt, now) } : null;
     const id = typeof r.id === 'string' && r.id.trim() ? r.id.slice(0, 24) : 'b' + nextId++;
     const b: BuildingInst = { id, kind, x, y, level: int(r.level, up ? 0 : 1, 0, d.maxLevel), rot };
@@ -92,7 +94,10 @@ function cleanFarm(raw: unknown, now: number, fallback: SaveData['farm']): SaveD
     out.push(b);
   }
   if (!out.some(b => b.kind === 'barn')) return fallback;
-  return { buildings: out, nextId: Math.max(nextId, out.length) };
+  const clearedDecor = Array.isArray(raw.clearedDecor)
+    ? Array.from(new Set(raw.clearedDecor.filter((v): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64))).slice(0, 256)
+    : undefined;
+  return { buildings: out, nextId: Math.max(nextId, out.length), ...(areaLevel > 0 ? { areaLevel } : {}), ...(clearedDecor?.length ? { clearedDecor } : {}) };
 }
 
 /** Ham veriyi (localStorage veya içe aktarma) güvenli bir SaveData'ya dönüştürür. */

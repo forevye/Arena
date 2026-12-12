@@ -4,7 +4,7 @@ import { IsoCamera, type Pt } from '../../iso/camera';
 import type { BuildingInst, SaveData } from '../../../shared/types';
 import { B } from '../../../shared/rules/data';
 import {
-  BUILD_MAX, BUILD_MIN, footprint, freeBuilders, isProducer, levelDef, stored, totalBuilders, walletCap,
+  farmBounds, footprint, freeBuilders, isProducer, levelDef, stored, totalBuilders, walletCap, type FarmBounds,
 } from '../../../shared/rules/farm';
 import { chestReady, dailyStatus, freeChestReady, xpForNext } from '../../../shared/rules/progress';
 
@@ -16,17 +16,15 @@ export interface View { scale: number; cx: number; cy: number }
 export const ZOOM_MIN = 0.85;     // sığdırma ölçeğinin katı: tüm yapı alanı ekrana sığar
 export const ZOOM_DEFAULT = 1.4; // açılış yakınlığı: yapılar ayrıntı görünecek kadar büyük, kaydırarak gezilir
 export const ZOOM_MAX = 3.2;
-const AREA = BUILD_MAX - BUILD_MIN;
-
 /** Yapı alanını (artı kenar payı) ekran genişliğine sığdıran ölçek. */
-export function fitScale(cam: IsoCamera, viewW: number): number {
+export function fitScale(cam: IsoCamera, viewW: number, bounds: FarmBounds = farmBounds()): number {
   const unit = Math.abs(cam.cosYaw) + Math.abs(cam.sinYaw);   // 1 karenin ekranda kapladığı genişlik / scale
-  return Math.max(8, viewW / ((AREA + 3) * unit));
+  return Math.max(8, viewW / (((bounds.max - bounds.min) + 3) * unit));
 }
 
-export const defaultView = (cam: IsoCamera, viewW: number): View => {
-  const c = (BUILD_MIN + BUILD_MAX) / 2;
-  return { scale: fitScale(cam, viewW) * ZOOM_DEFAULT, cx: c, cy: c };
+export const defaultView = (cam: IsoCamera, viewW: number, bounds: FarmBounds = farmBounds()): View => {
+  const c = (bounds.min + bounds.max) / 2;
+  return { scale: fitScale(cam, viewW, bounds) * ZOOM_DEFAULT, cx: c, cy: c };
 };
 
 /** Görünümü kameraya uygular (kamera ölçeği ve kaydırması). */
@@ -36,10 +34,10 @@ export function applyView(cam: IsoCamera, v: View, w: number, h: number): void {
   cam.ox = w / 2 - p.x; cam.oy = h / 2 - p.y;
 }
 
-export function clampView(v: View, cam: IsoCamera, viewW: number): View {
-  const fit = fitScale(cam, viewW);
+export function clampView(v: View, cam: IsoCamera, viewW: number, bounds: FarmBounds = farmBounds()): View {
+  const fit = fitScale(cam, viewW, bounds);
   const scale = Math.min(fit * ZOOM_MAX, Math.max(fit * ZOOM_MIN, v.scale));
-  const lo = BUILD_MIN - 1.5, hi = BUILD_MAX + 1.5;
+  const lo = bounds.min - 1.5, hi = bounds.max + 1.5;
   return { scale, cx: Math.min(hi, Math.max(lo, v.cx)), cy: Math.min(hi, Math.max(lo, v.cy)) };
 }
 
@@ -115,12 +113,12 @@ export function pickBuilding(cam: IsoCamera, buildings: readonly BuildingInst[],
 export const groundPoint = (cam: IsoCamera, sx: number, sy: number): Pt => cam.unproject(sx, sy, 0);
 
 /** Yerleştirme: zemin noktası → yapının sol-üst karesi. Yapı alanı içine kıstırılır. */
-export function snapPlacement(kind: BuildingInst['kind'], wx: number, wy: number, rot: 0 | 1 = 0): { x: number; y: number } {
+export function snapPlacement(kind: BuildingInst['kind'], wx: number, wy: number, rot: 0 | 1 = 0, bounds: FarmBounds = farmBounds()): { x: number; y: number } {
   const f = footprint({ kind, x: 0, y: 0, rot });
   const x = Math.round(wx - f.w / 2), y = Math.round(wy - f.d / 2);
   return {
-    x: Math.min(BUILD_MAX - f.w, Math.max(BUILD_MIN, x)),
-    y: Math.min(BUILD_MAX - f.d, Math.max(BUILD_MIN, y)),
+    x: Math.min(bounds.max - f.w, Math.max(bounds.min, x)),
+    y: Math.min(bounds.max - f.d, Math.max(bounds.min, y)),
   };
 }
 

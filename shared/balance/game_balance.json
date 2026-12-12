@@ -232,7 +232,27 @@
         "y": 10,
         "level": 1
       }
-    ]
+    ],
+    "expansionCosts": [
+      1800,
+      5200
+    ],
+    "decorRewards": {
+      "tree": 32,
+      "pine": 34,
+      "rock": 22,
+      "stump": 14,
+      "bush": 10,
+      "flowers": 7,
+      "haystack": 12,
+      "pond": 18,
+      "mushroom": 9,
+      "snowman": 10,
+      "sign": 8,
+      "lamp": 8,
+      "crate": 11,
+      "banner": 8
+    }
   },
   "buildings": [
     {
