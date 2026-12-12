@@ -88,3 +88,7 @@ Workers Free ve D1 Free ücretsiz kullanım kotalarıyla küçük prototip için
 - Bu sürümde savaş ödülleri istemci tarafında hesaplanır. Rekabetçi gerçek oyunculu PvP açılmadan önce savaş sonucu sunucuda yeniden simüle edilmeli ve doğrulanmalıdır.
 - Profil → **Yedeği indir (JSON)** ile düzenli yedek al. Yeni cihazda aynı bölüme giderek **Yedek yükle** kullan.
 - D1 veritabanı kimliğini veya Cloudflare yönetim bilgilerini herkese açık sohbetlerde paylaşma.
+
+## Kalite
+
+Hedef görünüm, bütçeler, test ve teslim kontrol listeleri: [`docs/KALITE.md`](docs/KALITE.md).
