@@ -31,6 +31,11 @@ img { -webkit-user-drag: none; user-drag: none; }
 #layer-overlay { z-index: 50; }
 .rotate-hint { display: none; position: fixed; inset: 0; z-index: 999; background: #14231D; color: #fff; align-items: center; justify-content: center; flex-direction: column; gap: 12px; text-align: center; font-weight: 800; font-size: 1.2rem; padding: 24px; }
 @media (orientation: landscape) and (max-height: 520px) { .rotate-hint { display: flex; } }
+/* Büyük ekran/emülatör: Üs ekranı yatay tam ekranda da oynanabilir. Telefonlarda dikey yönlendirmesi korunur. */
+@media (orientation: landscape) and (min-width: 560px) {
+  .app:has(.farm) .phone { width: 100%; max-width: none; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .app:has(.farm) + .rotate-hint { display: none; }
+}
 .hidden { display: none !important; }
 .scroll { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(0,0,0,.35) transparent; }
 .row { display: flex; align-items: center; gap: 8px; }

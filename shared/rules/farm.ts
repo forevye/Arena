@@ -53,13 +53,13 @@ export function placementCells(buildings: readonly BuildingInst[], kind: Buildin
   return out;
 }
 
-/** Bir yapının üstündeki en yakın boş konumu bulur (yeni inşa için). */
-export function findFreeSpot(buildings: readonly BuildingInst[], kind: BuildingKind, rot: 0 | 1 = 0): { x: number; y: number } | null {
-  const c = (BUILD_MIN + BUILD_MAX) / 2;
+/** Verilen noktaya (varsayılan: yapı alanının ortası) en yakın boş konumu bulur (yeni inşa için). */
+export function findFreeSpot(buildings: readonly BuildingInst[], kind: BuildingKind, rot: 0 | 1 = 0, near?: { x: number; y: number }): { x: number; y: number } | null {
+  const cx = near ? near.x : (BUILD_MIN + BUILD_MAX) / 2, cy = near ? near.y : (BUILD_MIN + BUILD_MAX) / 2;
   let best: { x: number; y: number; d: number } | null = null;
   for (let y = BUILD_MIN; y < BUILD_MAX; y++) for (let x = BUILD_MIN; x < BUILD_MAX; x++) {
     if (!canPlace(buildings, kind, x, y, rot).ok) continue;
-    const d = Math.abs(x - c) + Math.abs(y - c);
+    const d = Math.abs(x - cx) + Math.abs(y - cy);
     if (!best || d < best.d) best = { x, y, d };
   }
   return best ? { x: best.x, y: best.y } : null;
@@ -82,7 +82,8 @@ export function maxLevelFor(kind: BuildingKind, barnLvl: number): number {
 }
 
 export const activeBuilds = (save: Pick<SaveData, 'farm'>): number => save.farm.buildings.filter(b => b.upgrading).length;
-export const freeBuilders = (save: Pick<SaveData, 'farm'>): number => Math.max(0, B.farm.builders - activeBuilds(save));
+export const totalBuilders = (_save?: Pick<SaveData, 'farm'>): number => B.farm.builders;
+export const freeBuilders = (save: Pick<SaveData, 'farm'>): number => Math.max(0, totalBuilders(save) - activeBuilds(save));
 
 export const walletCap = (save: Pick<SaveData, 'farm'>): number =>
   B.walletBaseCap + save.farm.buildings.filter(b => b.kind === 'storage' && b.level >= 1).reduce((s, b) => s + (levelDef('storage', b.level).capacity ?? 0), 0);
