@@ -1,4 +1,4 @@
-// Çiftlik yerleşimi, bina inşa/geliştirme, üretim ve depo kuralları
+// Hisar (iç ad: farm) yerleşimi, bina inşa/geliştirme, üretim ve depo kuralları
 import type { BuildingDef, BuildingInst, BuildingKind, BuildingLevelDef, SaveData } from '../types';
 import { B, BUILDING_MAP, RAID } from './data';
 
@@ -121,7 +121,7 @@ export function newBuildingId(save: SaveData): string { return 'b' + (save.farm.
 export function canBuild(save: SaveData, kind: BuildingKind): Result {
   const barn = barnLevel(save.farm.buildings);
   const lim = limitFor(kind, barn);
-  if (lim <= 0) return { ok: false, reason: 'Büyük Ahır seviyen bu yapı için yetersiz.' };
+  if (lim <= 0) return { ok: false, reason: `${BUILDING_MAP.barn.name} seviyen bu yapı için yetersiz.` };
   if (countKind(save.farm.buildings, kind) >= lim) return { ok: false, reason: `Bu yapıdan en fazla ${lim} adet kurabilirsin.` };
   const l = levelDef(kind, 1);
   if (save.res.gold < l.cost) return { ok: false, reason: 'Yeterli altının yok.' };
@@ -152,7 +152,7 @@ export function upgradeInfo(save: SaveData, id: string): UpgradeInfo {
   const barn = barnLevel(save.farm.buildings);
   const maxL = b.kind === 'barn' ? BUILDING_MAP.barn.maxLevel : maxLevelFor(b.kind, barn);
   if (b.level >= BUILDING_MAP[b.kind].maxLevel) return { ok: false, reason: 'En yüksek seviyede.', ...none, maxed: true };
-  if (b.level >= maxL) return { ok: false, reason: `Önce Büyük Ahır'ı geliştir (seviye ${barn + 1}).`, ...none, toLevel: b.level + 1 };
+  if (b.level >= maxL) return { ok: false, reason: `Önce ${BUILDING_MAP.barn.name} seviyesini yükselt (seviye ${barn + 1}).`, ...none, toLevel: b.level + 1 };
   const l = levelDef(b.kind, b.level + 1);
   const base = { toLevel: b.level + 1, cost: l.cost, time: l.time, maxed: false };
   if (save.res.gold < l.cost) return { ok: false, reason: 'Yeterli altının yok.', ...base };
@@ -295,7 +295,7 @@ export function buildFencePath(save: SaveData, cells: readonly { x: number; y: n
   return { ok: true, buildings };
 }
 
-/** Başlangıç çiftliği (denge dosyasındaki yerleşimden). */
+/** Başlangıç hisarı (denge dosyasındaki yerleşimden). */
 export function defaultFarm(now: number): { buildings: BuildingInst[]; nextId: number } {
   const buildings: BuildingInst[] = B.farm.startBuildings.map((s, i) => {
     const b: BuildingInst = { id: 'b' + i, kind: s.kind as BuildingKind, x: s.x, y: s.y, level: s.level, rot: 0 };

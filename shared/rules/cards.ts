@@ -1,14 +1,16 @@
 // Kart seviyeleri, istatistik ölçekleme ve geliştirme kuralları
-import type { AnimalDef, CardDef, SaveData, SpellCardDef } from '../types';
-import { B, CARD_MAP, CARDS, MAX_CARD_LEVEL, REGIONS, isAnimal } from './data';
+import type { CardDef, SaveData, SpellCardDef, TroopDef } from '../types';
+import { B, CARD_MAP, CARDS, MAX_CARD_LEVEL, REGIONS, isTroop } from './data';
 
 export const levelMult = (kind: 'unit' | 'spell' | 'tower', level: number): number =>
   1 + B.levelScaling[kind] * (Math.max(1, level) - 1);
 
-export function animalStats(def: AnimalDef, level: number): { hp: number; dmg: number } {
+export function troopStats(def: TroopDef, level: number): { hp: number; dmg: number } {
   const m = levelMult('unit', level);
   return { hp: Math.round(def.hp * m), dmg: Math.round(def.dmg * m) };
 }
+/** @deprecated `troopStats` kullanın. */
+export const animalStats = troopStats;
 /** Büyü etkisinin ana değeri (hasar / iyileşme / kalkan). Hız büyüsü yüzdelik olduğu için ölçeklenmez. */
 export function spellValue(def: SpellCardDef, level: number): number {
   if (def.spell.fx === 'haste') return def.spell.value;
@@ -39,8 +41,8 @@ export function upgradeCheck(save: SaveData, id: string): UpgradeCheck {
   if (!def || !st || st.lv < 1) return { ok: false, reason: 'Bu karta sahip değilsin.', ...empty };
   const need = copiesNeeded(def, st.lv);
   if (need == null) return { ok: false, reason: 'Kart en yüksek seviyede.', ...empty, have: st.n, toLevel: st.lv, maxed: true };
-  const gold = isAnimal(def) ? goldCost(st.lv) : 0;
-  const essence = isAnimal(def) ? 0 : essenceCost(st.lv);
+  const gold = isTroop(def) ? goldCost(st.lv) : 0;
+  const essence = isTroop(def) ? 0 : essenceCost(st.lv);
   const base = { need, have: st.n, gold, essence, toLevel: st.lv + 1, maxed: false };
   if (st.n < need) return { ok: false, reason: `Yeterli kopya yok (${st.n}/${need}).`, ...base };
   if (save.res.gold < gold) return { ok: false, reason: 'Yeterli altının yok.', ...base };

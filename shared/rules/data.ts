@@ -1,29 +1,29 @@
 // Denge verisine tipli erişim. Tüm sayısal değerler game_balance.json içindedir (sabit yazılmaz).
 import balance from '../balance/game_balance.json';
 import type {
-  AnimalDef, BotProfile, BuildingDef, BuildingKind, CardDef, ChestDef, RegionDef, Rarity, SpellCardDef,
+  BotProfile, BuildingDef, BuildingKind, CardDef, ChestDef, RegionDef, Rarity, SpellCardDef, TroopDef,
 } from '../types';
 
 export const B = balance;
-export const MAX_ANIMALS: number = balance.maxAnimalsPerBattle;
+export const MAX_TROOPS: number = balance.maxAnimalsPerBattle;
 export const DECK_SIZE: number = balance.arenaDeckSize;
 export const MAX_CARD_LEVEL: number = balance.maxCardLevel;
 
 export const CARDS = balance.cards as unknown as CardDef[];
 export const CARD_MAP: Record<string, CardDef> = Object.fromEntries(CARDS.map(c => [c.id, c]));
-export const isAnimal = (c: CardDef): c is AnimalDef => c.kind === 'animal';
+export const isTroop = (c: CardDef): c is TroopDef => c.kind === 'troop';
 export const isSpell = (c: CardDef): c is SpellCardDef => c.kind === 'spell';
-export const ANIMALS = CARDS.filter(isAnimal);
+export const TROOPS = CARDS.filter(isTroop);
 export const SPELLS = CARDS.filter(isSpell);
 
 export function card(id: string): CardDef {
-  const c = CARD_MAP[id];
+  const c = Object.hasOwn(CARD_MAP, id) ? CARD_MAP[id] : undefined;
   if (!c) throw new Error('Bilinmeyen kart: ' + id);
   return c;
 }
-export const animalDef = (id: string): AnimalDef => {
+export const troopDef = (id: string): TroopDef => {
   const c = card(id);
-  if (c.kind !== 'animal') throw new Error('Hayvan değil: ' + id);
+  if (c.kind !== 'troop') throw new Error('Birlik değil: ' + id);
   return c;
 };
 export const spellDef = (id: string): SpellCardDef => {
@@ -31,6 +31,12 @@ export const spellDef = (id: string): SpellCardDef => {
   if (c.kind !== 'spell') throw new Error('Büyü değil: ' + id);
   return c;
 };
+
+// Geçici kod adları: yalnızca mevcut ekranlar derlensin diye; entegrasyon sonunda silinecek.
+/** @deprecated */ export const MAX_ANIMALS = MAX_TROOPS;
+/** @deprecated */ export const ANIMALS = TROOPS;
+/** @deprecated */ export const isAnimal = isTroop;
+/** @deprecated */ export const animalDef = troopDef;
 
 export const BUILDINGS = balance.buildings as unknown as BuildingDef[];
 export const BUILDING_MAP = Object.fromEntries(BUILDINGS.map(b => [b.id, b])) as Record<BuildingKind, BuildingDef>;

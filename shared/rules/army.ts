@@ -1,6 +1,6 @@
-// 10 bireysel hayvan sınırı, ordu ve 8 kartlık deste doğrulamaları
+// 10 bireysel birlik sınırı, ordu ve 8 kartlık deste doğrulamaları
 import type { SaveData } from '../types';
-import { ANIMALS, CARD_MAP, DECK_SIZE, MAX_ANIMALS, isAnimal } from './data';
+import { TROOPS, CARD_MAP, DECK_SIZE, MAX_TROOPS, isTroop } from './data';
 import { owns } from './cards';
 
 export type Reserve = Record<string, number>;
@@ -9,26 +9,26 @@ export const armyTotal = (reserve: Reserve): number => Object.values(reserve).re
 
 export interface Check { ok: boolean; errors: string[] }
 
-/** Ordu: toplam ≤ 10, sadece sahip olunan hayvanlar, tam sayı ve negatif olmayan adetler. */
+/** Ordu: toplam ≤ 10, sadece sahip olunan birlikler, tam sayı ve negatif olmayan adetler. */
 export function checkArmy(reserve: Reserve, isOwned: (id: string) => boolean = () => true): Check & { total: number } {
   const errors: string[] = [];
   let total = 0;
   for (const [id, n] of Object.entries(reserve)) {
     const c = CARD_MAP[id];
-    if (!c || !isAnimal(c)) { errors.push(`Geçersiz hayvan: ${id}`); continue; }
+    if (!c || !isTroop(c)) { errors.push(`Geçersiz birlik: ${id}`); continue; }
     if (!Number.isInteger(n) || n < 0) { errors.push(`${c.name}: geçersiz adet`); continue; }
     if (n > 0 && !isOwned(id)) errors.push(`${c.name} kartına sahip değilsin.`);
     total += n;
   }
-  if (total > MAX_ANIMALS) errors.push(`Toplam ${MAX_ANIMALS} hayvan sınırı aşıldı (${total}/${MAX_ANIMALS}).`);
+  if (total > MAX_TROOPS) errors.push(`Toplam ${MAX_TROOPS} birlik sınırı aşıldı (${total}/${MAX_TROOPS}).`);
   return { ok: errors.length === 0, errors, total };
 }
 
 export function addToReserve(reserve: Reserve, id: string, isOwned: (id: string) => boolean = () => true): { ok: boolean; reason?: string } {
   const c = CARD_MAP[id];
-  if (!c || !isAnimal(c)) return { ok: false, reason: 'Sadece hayvan kartları orduya eklenir.' };
+  if (!c || !isTroop(c)) return { ok: false, reason: 'Yalnızca birlik kartları orduya eklenir.' };
   if (!isOwned(id)) return { ok: false, reason: `${c.name} kartına sahip değilsin.` };
-  if (armyTotal(reserve) >= MAX_ANIMALS) return { ok: false, reason: `Bir savaşta en fazla ${MAX_ANIMALS} hayvan götürebilirsin.` };
+  if (armyTotal(reserve) >= MAX_TROOPS) return { ok: false, reason: `Bir savaşta en fazla ${MAX_TROOPS} birlik götürebilirsin.` };
   reserve[id] = (reserve[id] ?? 0) + 1;
   return { ok: true };
 }
@@ -52,26 +52,26 @@ export function checkDeck(deck: string[], isOwned: (id: string) => boolean = () 
   return { ok: errors.length === 0, errors };
 }
 
-/** Arena: destedeki her hayvan kartının rezervde en az 1 adedi olmalı; rezervdeki türler destede bulunmalı. */
+/** Arena: destedeki her birlik kartının rezervde en az 1 adedi olmalı; rezervdeki türler destede bulunmalı. */
 export function checkDeckArmy(deck: string[], reserve: Reserve): Check & { missing: string[]; extra: string[] } {
-  const deckAnimals = deck.filter(id => CARD_MAP[id] && isAnimal(CARD_MAP[id]));
-  const missing = deckAnimals.filter(id => !(reserve[id] > 0));
-  const extra = Object.keys(reserve).filter(id => reserve[id] > 0 && !deckAnimals.includes(id));
+  const deckTroops = deck.filter(id => CARD_MAP[id] && isTroop(CARD_MAP[id]));
+  const missing = deckTroops.filter(id => !(reserve[id] > 0));
+  const extra = Object.keys(reserve).filter(id => reserve[id] > 0 && !deckTroops.includes(id));
   const errors: string[] = [];
-  if (!deckAnimals.length) errors.push('Destede en az bir hayvan kartı olmalı.');
+  if (!deckTroops.length) errors.push('Destede en az bir birlik kartı olmalı.');
   for (const id of missing) errors.push(`${CARD_MAP[id].name} destede ama ordunda yok.`);
   for (const id of extra) errors.push(`${CARD_MAP[id].name} ordunda var ama destede yok.`);
   return { ok: errors.length === 0, errors, missing, extra };
 }
 
-/** Desteye göre makul bir 10'luk dağılım önerir (her deste hayvanına 1, kalanı yuvarlak-robin). */
+/** Desteye göre makul bir 10'luk dağılım önerir (her deste birliğine 1, kalanı yuvarlak-robin). */
 export function suggestReserve(deck: string[], prefer: Reserve = {}): Reserve {
-  const animals = deck.filter(id => CARD_MAP[id] && isAnimal(CARD_MAP[id]));
+  const troops = deck.filter(id => CARD_MAP[id] && isTroop(CARD_MAP[id]));
   const out: Reserve = {};
-  if (!animals.length) return out;
-  for (const id of animals) out[id] = 1;
-  let left = MAX_ANIMALS - animals.length;
-  const order = animals.slice().sort((a, b) => (prefer[b] ?? 0) - (prefer[a] ?? 0));
+  if (!troops.length) return out;
+  for (const id of troops) out[id] = 1;
+  let left = MAX_TROOPS - troops.length;
+  const order = troops.slice().sort((a, b) => (prefer[b] ?? 0) - (prefer[a] ?? 0));
   for (let i = 0; left > 0; i = (i + 1) % order.length) { out[order[i]]++; left--; }
   return out;
 }
@@ -82,18 +82,20 @@ export function sanitizeReserveToDeck(reserve: Reserve, deck: string[]): Reserve
   return out;
 }
 
-export const ownedAnimalIds = (save: Pick<SaveData, 'cards'>): string[] => ANIMALS.filter(a => owns(save, a.id)).map(a => a.id);
+export const ownedTroopIds = (save: Pick<SaveData, 'cards'>): string[] => TROOPS.filter(a => owns(save, a.id)).map(a => a.id);
+/** @deprecated `ownedTroopIds` kullanın. */
+export const ownedAnimalIds = ownedTroopIds;
 
 /**
- * Savaş içi hayvan sayacı. Hayvan ölünce rezerv geri dolmaz; çağırma/çoğaltma da aynı 10'luk tavana dahildir.
- * Hem Arena hem Baskın simülasyonu hayvanı sahaya yalnızca bu sınıf üzerinden çıkarır.
+ * Savaş içi birlik sayacı. Birlik ölünce rezerv geri dolmaz; çağırma/çoğaltma da aynı 10'luk tavana dahildir.
+ * Hem Arena hem Baskın simülasyonu birliği sahaya yalnızca bu sınıf üzerinden çıkarır.
  */
 export class ReserveTracker {
   readonly cap: number;
   private remaining: Reserve = {};
   deployed = 0;
   readonly initial: number;
-  constructor(reserve: Reserve, cap: number = MAX_ANIMALS) {
+  constructor(reserve: Reserve, cap: number = MAX_TROOPS) {
     this.cap = cap;
     let total = 0;
     for (const [id, n] of Object.entries(reserve)) {
@@ -109,7 +111,7 @@ export class ReserveTracker {
   left(id: string): number { return this.remaining[id] ?? 0; }
   leftTotal(): number { return Object.values(this.remaining).reduce((a, b) => a + b, 0); }
   canSpawn(id: string, n = 1): boolean { return n > 0 && this.left(id) >= n && this.deployed + n <= this.cap; }
-  /** Rezervden n hayvan çıkarır; izin verilmezse 0 döner. */
+  /** Rezervden n birlik çıkarır; izin verilmezse 0 döner. */
   spawn(id: string, n = 1): number {
     if (!this.canSpawn(id, n)) return 0;
     this.remaining[id] -= n; this.deployed += n;

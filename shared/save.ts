@@ -1,13 +1,58 @@
 // Kayıt oluşturma, sürüm göçü (v1 → v2) ve içe aktarılan verinin temizlenmesi
 import type { BuildingInst, BuildingKind, BotFarmSave, ChestSlot, ChestType, SaveData } from './types';
 import { mulberry32, type Rng } from './rng';
-import { B, BUILDING_MAP, CARD_MAP, DECK_SIZE, MAX_ANIMALS, isAnimal } from './rules/data';
+import { B, BUILDING_MAP, CARD_MAP, DECK_SIZE, MAX_TROOPS, isTroop } from './rules/data';
 import { defaultFarm, canPlace, farmBounds, isProducer, levelDef } from './rules/farm';
 import { addChest, ensureQuests } from './rules/progress';
 import { armyTotal, checkDeck, sanitizeReserveToDeck, suggestReserve } from './rules/army';
 
 export const SAVE_KEY = 'cc2';
 export const LEGACY_KEY = 'cc';
+export const CONTENT_REV = 2;
+export const BACKUP_KEY = 'cc2.bak';
+export const LEGACY_CARD_IDS: Readonly<Record<string, string>> = {
+  goat: 'dreadguard', pig: 'sigil_mage', cow: 'oathknight', chicken: 'veilarcher', zebra: 'miregoblin', sheep: 'bonecaller', duck: 'plaguealchemist', horse: 'hellbrute', fox: 'shadeassassin', bear: 'obsidiangolem',
+};
+export type SaveStatus = 'ok' | 'legacy' | 'future' | 'corrupt';
+export class SaveBlockedError extends Error {
+  constructor(readonly status: 'future' | 'corrupt') { super('Kayıt engelli: ' + status); }
+}
+export function inspectSave(raw: unknown): SaveStatus {
+  if (!isObj(raw)) return 'corrupt';
+  if ((typeof raw.v === 'number' && raw.v > 2) || (typeof raw.contentRev === 'number' && raw.contentRev > CONTENT_REV)) return 'future';
+  if (raw.v === undefined) return typeof raw.gold === 'number' || isObj(raw.army) ? 'legacy' : 'corrupt';
+  const barn = isObj(raw.farm) && Array.isArray(raw.farm.buildings) && raw.farm.buildings.some(b => isObj(b) && b.kind === 'barn');
+  return raw.v === 2 && isObj(raw.cards) && isObj(raw.res) && barn ? 'ok' : 'corrupt';
+}
+
+const mapId = (id: unknown): unknown => typeof id === 'string' && Object.hasOwn(LEGACY_CARD_IDS, id) ? LEGACY_CARD_IDS[id] : id;
+/** Eski kart ID'lerini yenilerine çevirir. Saf ve idempotent; tanınmayan kartlar legacyCards'ta saklanır. */
+export function migrateContentIds(input: Record<string, unknown>): Record<string, unknown> {
+  const raw = JSON.parse(JSON.stringify(input)) as Record<string, any>;
+  const cards: Record<string, any> = {}, kept: Record<string, any> = {};
+  const all = [...Object.entries(isObj(raw.legacyCards) ? raw.legacyCards : {}), ...Object.entries(isObj(raw.cards) ? raw.cards : {})];
+  for (const [old, v] of all) {
+    if (!isObj(v) || ['__proto__', 'constructor', 'prototype'].includes(old)) continue;
+    const id = mapId(old) as string;
+    if (!Object.hasOwn(CARD_MAP, id)) { kept[old] = { lv: num(v.lv, 1), n: num(v.n, 0) }; continue; }
+    const prev = cards[id];
+    cards[id] = { lv: Math.max(prev?.lv ?? 1, int(v.lv, 1, 1, B.maxCardLevel)), n: Math.min(1e6, (prev?.n ?? 0) + int(v.n, 0, 0, 1e6)) };
+  }
+  if (isObj(raw.cards)) raw.cards = cards;
+  if (Object.keys(kept).length) raw.legacyCards = kept; else delete raw.legacyCards;
+  if (isObj(raw.army)) {
+    const src = isObj(raw.army.reserve) ? raw.army.reserve : raw.army;
+    const out: Record<string, number> = {};
+    for (const [id, n] of Object.entries(src)) { const k = mapId(id) as string; out[k] = Math.min(MAX_TROOPS, (out[k] ?? 0) + num(n, 0, 0)); }
+    if (isObj(raw.army.reserve)) raw.army.reserve = out; else raw.army = out;
+  }
+  for (const key of ['deck', 'raidSpells']) if (Array.isArray(raw[key])) raw[key] = Array.from(new Set(raw[key].map(mapId)));
+  if (isObj(raw.profile)) raw.profile.avatar = mapId(raw.profile.avatar);
+  if (isObj(raw.clan)) raw.clan.requestCard = mapId(raw.clan.requestCard);
+  if (isObj(raw.raid) && Array.isArray(raw.raid.opponents)) for (const o of raw.raid.opponents) if (isObj(o)) o.avatar = mapId(o.avatar);
+  return raw;
+}
+
 const TAG_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export function makeTag(rng: Rng): string {
@@ -21,8 +66,8 @@ export function newSave(now: number, seed: number = (now ^ 0x9e3779b9) >>> 0): S
   const cards: SaveData['cards'] = {};
   for (const id of B.starterCards) cards[id] = { lv: 1, n: 0 };
   const save: SaveData = {
-    v: 2, createdAt: now, lastSeen: now,
-    profile: { name: 'Oyuncu' + (100 + Math.floor(rng() * 900)), tag: makeTag(rng), avatar: 'pig', level: 1, xp: 0 },
+    v: 2, contentRev: CONTENT_REV, createdAt: now, lastSeen: now,
+    profile: { name: 'Oyuncu' + (100 + Math.floor(rng() * 900)), tag: makeTag(rng), avatar: 'dreadguard', level: 1, xp: 0 },
     res: { gold: B.startGold, gems: B.startGems, essence: B.startEssence, trophies: 0, bestTrophies: 0 },
     cards,
     army: { reserve: { ...B.starterReserve } },
@@ -63,10 +108,10 @@ export function repairDeckAndArmy(save: SaveData): void {
   if (!checkDeck(deck, owned).ok) deck = deck.slice(0, DECK_SIZE);
   save.deck = deck;
   let reserve = sanitizeReserveToDeck(save.army.reserve, deck);
-  // her deste hayvanının en az 1 adedi olmalı; toplam 10'u aşmamalı
-  if (armyTotal(reserve) > MAX_ANIMALS || deck.some(id => isAnimal(CARD_MAP[id]) && !reserve[id])) reserve = suggestReserve(deck, reserve);
+  // her deste birliğinin en az 1 adedi olmalı; toplam 10'u aşmamalı
+  if (armyTotal(reserve) > MAX_TROOPS || deck.some(id => isTroop(CARD_MAP[id]) && !reserve[id])) reserve = suggestReserve(deck, reserve);
   save.army.reserve = reserve;
-  const spells = save.raidSpells.filter(id => CARD_MAP[id] && !isAnimal(CARD_MAP[id]) && owned(id));
+  const spells = save.raidSpells.filter(id => CARD_MAP[id] && !isTroop(CARD_MAP[id]) && owned(id));
   save.raidSpells = Array.from(new Set(spells)).slice(0, B.raid.spellSlots);
 }
 
@@ -103,13 +148,16 @@ function cleanFarm(raw: unknown, now: number, fallback: SaveData['farm']): SaveD
 /** Ham veriyi (localStorage veya içe aktarma) güvenli bir SaveData'ya dönüştürür. */
 export function normalizeSave(raw: unknown, now: number): SaveData {
   const base = newSave(now);
+  const status = inspectSave(raw);
+  if (status === 'future' || status === 'corrupt' || !isObj(raw)) throw new SaveBlockedError(status === 'future' ? 'future' : 'corrupt');
+  if (status === 'legacy') return migrateLegacy(raw, now);
+  raw = migrateContentIds(raw);
   if (!isObj(raw)) return base;
-  if (raw.v !== 2) return migrateLegacy(raw, now);
   const s = base;
   s.createdAt = num(raw.createdAt, now); s.lastSeen = num(raw.lastSeen, now);
   if (isObj(raw.profile)) s.profile = {
     name: str(raw.profile.name, s.profile.name, 16), tag: str(raw.profile.tag, s.profile.tag, 12),
-    avatar: CARD_MAP[String(raw.profile.avatar)] && isAnimal(CARD_MAP[String(raw.profile.avatar)]) ? String(raw.profile.avatar) : 'pig',
+    avatar: Object.hasOwn(CARD_MAP, String(raw.profile.avatar)) && isTroop(CARD_MAP[String(raw.profile.avatar)]) ? String(raw.profile.avatar) : 'dreadguard',
     level: int(raw.profile.level, 1, 1, B.maxPlayerLevel), xp: int(raw.profile.xp, 0, 0, 1e7),
   };
   if (isObj(raw.res)) s.res = {
@@ -126,7 +174,7 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
   }
   if (isObj(raw.army) && isObj(raw.army.reserve)) {
     const r: Record<string, number> = {};
-    for (const [id, n] of Object.entries(raw.army.reserve)) if (CARD_MAP[id] && isAnimal(CARD_MAP[id])) r[id] = int(n, 0, 0, MAX_ANIMALS);
+    for (const [id, n] of Object.entries(raw.army.reserve)) if (CARD_MAP[id] && isTroop(CARD_MAP[id])) r[id] = int(n, 0, 0, MAX_TROOPS);
     s.army.reserve = r;
   }
   if (Array.isArray(raw.deck)) s.deck = raw.deck.filter((x): x is string => typeof x === 'string');
@@ -149,7 +197,7 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
   if (isObj(raw.stats)) for (const k of Object.keys(s.stats) as (keyof SaveData['stats'])[]) s.stats[k] = int(raw.stats[k], 0, 0, 1e9);
   if (isObj(raw.raid)) {
     const opp: BotFarmSave[] = Array.isArray(raw.raid.opponents) ? raw.raid.opponents.filter(isObj).slice(0, 6).map(o => ({
-      id: str(o.id, 'f0', 24), botId: B.bots.some(b => b.id === o.botId) ? String(o.botId) : 'acemi', name: str(o.name, 'Bot'), avatar: str(o.avatar, 'chicken', 12),
+      id: str(o.id, 'f0', 24), botId: B.bots.some(b => b.id === o.botId) ? String(o.botId) : 'acemi', name: str(o.name, 'Bot'), avatar: str(o.avatar, 'veilarcher', 24),
       seed: int(o.seed, 1), power: int(o.power, 1, 1, 5), trophies: int(o.trophies, 0, 0, 1e5),
     })) : [];
     const cd: Record<string, number> = {};
@@ -167,16 +215,18 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
   if (isObj(raw.flags)) s.flags = { tutorialDone: raw.flags.tutorialDone === true, seen: isObj(raw.flags.seen) ? Object.fromEntries(Object.keys(raw.flags.seen).slice(0, 50).map(k => [k, true as const])) : {} };
   if (isObj(raw.clan)) s.clan = {
     chat: Array.isArray(raw.clan.chat) ? raw.clan.chat.filter(isObj).slice(-50).map(m => ({ id: str(m.id, 'm', 20), t: num(m.t, now), text: str(m.text, '', 140), mine: true as const })) : [],
-    requestCard: typeof raw.clan.requestCard === 'string' && CARD_MAP[raw.clan.requestCard] ? raw.clan.requestCard : null,
+    requestCard: typeof raw.clan.requestCard === 'string' && Object.hasOwn(CARD_MAP, raw.clan.requestCard) ? raw.clan.requestCard : null,
     requestAt: num(raw.clan.requestAt, 0),
   };
+  if (isObj(raw.legacyCards)) s.legacyCards = raw.legacyCards as SaveData['legacyCards'];
   repairDeckAndArmy(s);
   ensureQuests(s, now, mulberry32(now));
   return s;
 }
 
-/** v0.1 kaydı ({gold, army}) → v2. Eski ordudaki hayvanlar koleksiyona seviye 1 olarak eklenir. */
+/** v0.1 kaydı ({gold, army}) → v2. Eski ordudaki birlikler koleksiyona seviye 1 olarak eklenir. */
 export function migrateLegacy(raw: Record<string, unknown>, now: number): SaveData {
+  raw = migrateContentIds(raw);
   const s = newSave(now);
   if (typeof raw.gold === 'number' && Number.isFinite(raw.gold)) s.res.gold = Math.max(s.res.gold, Math.min(1e6, Math.round(raw.gold)));
   if (isObj(raw.army)) {
@@ -184,17 +234,17 @@ export function migrateLegacy(raw: Record<string, unknown>, now: number): SaveDa
     let total = 0;
     for (const [id, n] of Object.entries(raw.army)) {
       const c = CARD_MAP[id];
-      if (!c || !isAnimal(c) || typeof n !== 'number' || n <= 0) continue;
-      const take = Math.min(Math.floor(n), MAX_ANIMALS - total);
+      if (!c || !isTroop(c) || typeof n !== 'number' || n <= 0) continue;
+      const take = Math.min(Math.floor(n), MAX_TROOPS - total);
       if (take <= 0) break;
       reserve[id] = take; total += take;
       if (!s.cards[id]) s.cards[id] = { lv: 1, n: 0 };
     }
     if (total > 0) {
       s.army.reserve = reserve;
-      const animals = Object.keys(reserve);
-      const spells = s.deck.filter(id => !isAnimal(CARD_MAP[id]));
-      s.deck = [...animals, ...spells].slice(0, DECK_SIZE);
+      const troops = Object.keys(reserve);
+      const spells = s.deck.filter(id => !isTroop(CARD_MAP[id]));
+      s.deck = [...troops, ...spells].slice(0, DECK_SIZE);
     }
   }
   repairDeckAndArmy(s);

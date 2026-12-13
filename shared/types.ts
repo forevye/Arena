@@ -1,13 +1,16 @@
 // Arena — ortak veri tipleri (istemci + ileride sunucu aynı tanımı kullanır)
 
+export type TroopId = 'dreadguard' | 'veilarcher' | 'sigil_mage' | 'miregoblin' | 'oathknight'
+  | 'bonecaller' | 'plaguealchemist' | 'shadeassassin' | 'obsidiangolem' | 'hellbrute';
 export type Rarity = 'normal' | 'ender' | 'destansi' | 'efsanevi' | 'ozel';
-export type CardKind = 'animal' | 'spell';
+export type CardKind = 'troop' | 'spell';
 export type TargetMode = 'nearest' | 'building' | 'weakest';
 export type RaidTargetMode = 'nearest' | 'defense' | 'resource';
+export type AttackType = 'melee' | 'ranged';
 export type ThemeId = 'meadow' | 'wheat' | 'forest' | 'snow' | 'kingdom';
 
 export type AbilityDef =
-  | { id: 'ramHorn'; name: string; desc: string; every: number; mult: number }
+  | { id: 'thirdStrike'; name: string; desc: string; every: number; mult: number }
   | { id: 'charge'; name: string; desc: string; dist: number; mult: number }
   | { id: 'stomp'; name: string; desc: string; radius: number; splashMult: number }
   | { id: 'ranged'; name: string; desc: string }
@@ -27,13 +30,18 @@ interface CardBase {
   id: string; name: string; rarity: Rarity; role: string; cost: number;
   unlockRegion: number; color: string; desc: string;
 }
-export interface AnimalDef extends CardBase {
-  kind: 'animal';
+type TroopBase = CardBase & {
+  kind: 'troop'; id: TroopId;
   hp: number; dmg: number; atkInterval: number; range: number; speed: number; radius: number;
-  target: TargetMode; raidTarget: RaidTargetMode; projSpeed?: number; ability: AbilityDef;
-}
-export interface SpellCardDef extends CardBase { kind: 'spell'; spell: SpellDef }
-export type CardDef = AnimalDef | SpellCardDef;
+  target: TargetMode; raidTarget: RaidTargetMode; ability: AbilityDef;
+};
+export type TroopDef = TroopBase & (
+  | { attackType: 'melee'; projSpeed?: never }
+  | { attackType: 'ranged'; projSpeed: number });
+export type SpellCardDef = CardBase & { kind: 'spell'; spell: SpellDef };
+export type CardDef = TroopDef | SpellCardDef;
+/** @deprecated `TroopDef` kullanın. */
+export type AnimalDef = TroopDef;
 
 export type BuildingKind =
   | 'barn' | 'shelter' | 'camp' | 'goldfield' | 'storage' | 'lab' | 'tower' | 'fence' | 'board' | 'clanhouse';
@@ -92,6 +100,10 @@ export interface SaveStats {
 
 export interface SaveData {
   v: 2;
+  /** İçerik sürümü: eski kart kimlikleri göç ettirildi. */
+  contentRev: 2;
+  /** Bu sürümün tanımadığı kartlar; arayüzde gösterilmez, silinmez. */
+  legacyCards?: Record<string, CardState>;
   createdAt: number; lastSeen: number;
   profile: { name: string; tag: string; avatar: string; level: number; xp: number };
   res: { gold: number; gems: number; essence: number; trophies: number; bestTrophies: number };
