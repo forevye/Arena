@@ -3,12 +3,12 @@
 // Bu dosya yalnızca GÖRÜNÜM metni üretir. Bina `kind` kimlikleri (barn, goldfield …), `save.farm` alanı,
 // `shared/rules/farm.ts` ve denge verisi (`game_balance.json`) DEĞİŞMEZ; onların sahibi 10 numaralı hesaptır.
 //
-// Sözleşme (ARENA_SOZLESME_V2/TROOP_API.md §9): görünen bina adının kaynağı `BUILDING_MAP[kind].name`'dir.
-// `shared/balance` bu teslimde hâlâ eski adları taşıdığı için, paylaşılan veri eski (çiftlik) bir ad ya da
-// açıklama verirse aşağıdaki Lanetli Hisar metnine düşülür. Paylaşılan veri güncellenince `BUILDING_MAP` metni
-// kendiliğinden kullanılır; o zaman `FALLBACK`, `LEGACY_*` ve `LEGACY_TERMS` bu dosyadan silinebilir.
+// Görünen bina adları yeni Gotik ürün kanonundan (`GOTHIC_BUILDING_NAMES`) gelir.
+// Bina kimlikleri ve ekonomi verileri `shared/` içinde korunur; eski açıklama/metinler yalnızca
+// görünüm sınırında güvenli Gotik metinlerle değiştirilir.
 import { BUILDING_MAP } from '../../../shared/rules/data';
 import type { BuildingKind } from '../../../shared/types';
+import { GOTHIC_BUILDING_NAMES, sceneryLabel, type SceneryKind } from '../../art/world';
 
 /** Lanetli Hisar görünen adları ve açıklamaları. Açıklamalar yalnızca mevcut mekaniği anlatır; yeni mekanik vaat etmez. */
 const FALLBACK: Readonly<Record<BuildingKind, { name: string; desc: string }>> = {
@@ -45,7 +45,7 @@ function pick(shared: string | undefined, legacy: ReadonlySet<string>, fallback:
 }
 
 /** Binanın ekranda görünen adı. */
-export const buildingName = (kind: BuildingKind): string => pick(BUILDING_MAP[kind]?.name, LEGACY_NAME, FALLBACK[kind].name);
+export const buildingName = (kind: BuildingKind): string => GOTHIC_BUILDING_NAMES[kind] ?? pick(BUILDING_MAP[kind]?.name, LEGACY_NAME, FALLBACK[kind].name);
 /** Binanın ekranda görünen açıklaması. */
 export const buildingDesc = (kind: BuildingKind): string => pick(BUILDING_MAP[kind]?.desc, LEGACY_DESC, FALLBACK[kind].desc);
 
@@ -87,11 +87,7 @@ const DECOR_NAMES: Readonly<Record<string, string>> = {
   tree: 'Ağaç', pine: 'Çam ağacı', bush: 'Çalı', rock: 'Kaya', flowers: 'Çiçek', pond: 'Gölet', mushroom: 'Mantar',
   snowman: 'Kardan adam', sign: 'Tabela', lamp: 'Fener', crate: 'Sandık', stump: 'Kütük', banner: 'Bayrak',
 };
-export const decorName = (kind: string): string => DECOR_NAMES[kind] ?? 'Kalıntı';
+export const decorName = (kind: string, variant = 0): string => Object.hasOwn(DECOR_NAMES, kind)
+  ? sceneryLabel(kind as SceneryKind, variant)
+  : 'Kalıntı';
 
-/**
- * Eski çiftlik dekorlarının SAHNEDE hangi dekor olarak çizileceği (yalnızca görünüm).
- * Kural türü (`realKind`) ve sökme ödülü aynen kalır; ekonomi değişmez. `src/art/world.ts` eski türü hisara uygun
- * çizecek hale geldiyse bu eşleme boşaltılabilir.
- */
-export const LEGACY_SCENERY_DISPLAY: Readonly<Record<string, string>> = { haystack: 'rock' };

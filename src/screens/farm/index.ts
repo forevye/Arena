@@ -27,7 +27,7 @@ import { icon as iconSvg, type IconName } from '../../art';
 import { bar, btn, icon, setBar } from '../../ui/widgets';
 import { fitCanvas, h, loop } from '../../ui/dom';
 import { fmtDur, fmtNum } from '../../ui/format';
-import { buildingDesc, buildingName, decorName, hisarText, LEGACY_SCENERY_DISPLAY } from './hisar-text';
+import { buildingDesc, buildingName, decorName, hisarText } from './hisar-text';
 
 interface Placement { mode: 'new' | 'move'; kind: BuildingKind; id?: string; x: number; y: number; rot: 0 | 1 }
 interface FenceCell { x: number; y: number }
@@ -83,7 +83,7 @@ function mountFarm(root: HTMLElement): () => void {
   const resBox = h('div', { class: 'fh-resbox' }, rGold.el, rEss.el, rGem.el);
 
   const questBtn = h('button', { class: 'fh-rbtn', type: 'button', 'aria-label': 'Görevler ve ödüller' }, icon('quest'), h('small', null, 'Görev'));
-  questBtn.addEventListener('click', () => { sfx('tap'); shell.goto('clan'); });
+  questBtn.addEventListener('click', () => { sfx('tap'); shell.open('clanTasks'); });
   const cardsBtn = h('button', { class: 'fh-rbtn', type: 'button', 'aria-label': 'Kartlar' }, icon('tab-cards'), h('small', null, 'Kart'));
   cardsBtn.addEventListener('click', () => { sfx('tap'); shell.goto('cards'); });
   const rail = h('div', { class: 'fh-rail' }, questBtn, cardsBtn);
@@ -349,7 +349,7 @@ function mountFarm(root: HTMLElement): () => void {
     bottom.classList.toggle('hidden', !!place || !!b || !!d);
     if (!b && d) {
       const reward = decorReward(d.realKind);
-      const title = h('div', { class: 'fh-stitle' }, h('b', null, decorName(d.kind)), h('span', { class: 'pill pill-green' }, 'Sökülebilir'), btn(icon('close'), { kind: 'red', size: 'sm', round: true, class: 'fh-sclose', onClick: () => selectDecor(null) }));
+      const title = h('div', { class: 'fh-stitle' }, h('b', null, decorName(d.kind, d.v ?? 0)), h('span', { class: 'pill pill-green' }, 'Sökülebilir'), btn(icon('close'), { kind: 'red', size: 'sm', round: true, class: 'fh-sclose', onClick: () => selectDecor(null) }));
       const acts = h('div', { class: 'fh-sacts' }, btn(lbl('trash', 'Sök'), { kind: 'yellow', size: 'sm', sub: `+${fmtNum(reward)} altın`, onClick: () => doClearDecor(d) }));
       selBar.replaceChildren(title, acts); return;
     }
@@ -514,7 +514,7 @@ function mountFarm(root: HTMLElement): () => void {
     const clearedKey = (s.farm.clearedDecor ?? []).slice().sort().join(',');
     const dk = theme + ':' + s.raid.seed + ':' + clearedKey;
     if (dk !== decorKey) { const cleared = new Set(s.farm.clearedDecor ?? []); decor = makeFarmDecor(theme, s.raid.seed).filter(d => !d.id || !cleared.has(d.id))
-        .map(d => ({ ...d, realKind: d.kind, kind: (LEGACY_SCENERY_DISPLAY[d.kind] ?? d.kind) as SceneryKind })); decorKey = dk; }
+        .map(d => ({ ...d, realKind: d.kind })); decorKey = dk; }
     const bk = `${theme}|${W}x${Hh}|${dpr}`;
     if (!backdrop || bk !== backdropKey) {
       backdrop = document.createElement('canvas'); backdrop.width = Math.round(W * dpr); backdrop.height = Math.round(Hh * dpr);

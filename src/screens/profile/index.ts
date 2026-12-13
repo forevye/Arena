@@ -1,52 +1,79 @@
+// PROFİL ekranı (Dark Fantasy). Sekme kimliği 'profile'; ayrıca 'settings' ve 'profileEdit' pencerelerini kaydeder.
+// Gösterilenler: avatar + arma, ad, etiket, seviye/XP, kupa, bölge, savaş istatistikleri, başarımlar.
 import { shell } from '../../app/shell';
-import { getSave, subscribe, update, exportSave, importSave, resetSave } from '../../app/store';
-import { cloudStatus, onCloudStatus, syncNow } from '../../app/cloud';
-import { ANIMALS } from '../../../shared/rules/data';
-import { getCardArtUrl } from '../../art';
+import { getSave, subscribe } from '../../app/store';
+import { sfx } from '../../app/audio';
 import { h } from '../../ui/dom';
-import { action, currencyRow, page, panel, stat } from '../common';
-import { xpForNext } from '../../../shared/rules/progress';
+import { icon } from '../../ui/widgets';
+import { fmtNum, pct } from '../../ui/format';
+import { EMBLEM_COUNT, avatarUrl, getEmblemUrl } from '../../art';
+import { nextRegion, regionOf } from '../../../shared/rules/cards';
+import { achievementRows, emblemIndexFor, levelProgress, resolveAvatarId, statRows } from './model';
+import { openProfileEdit } from './edit';
+import { openSettings } from './settings';
+import { copyText, sxAvatar, sxBar, sxBtn, sxChip, sxHeader, sxPanelWith, sxStatTile, sxTag } from './sx';
+
+function hero(): HTMLElement {
+  const s = getSave(); const lv = levelProgress(s);
+  const avatar = sxAvatar(avatarUrl(resolveAvatarId(s.profile.avatar)), {
+    size: 88, level: s.profile.level, emblem: getEmblemUrl(emblemIndexFor(s.profile.tag, EMBLEM_COUNT)), alt: 'Avatar',
+  });
+  const avatarBtn = h('button', { class: 'sx-avatar-btn', type: 'button', 'aria-label': 'Avatarı ve adı düzenle' }, avatar);
+  avatarBtn.addEventListener('click', () => { sfx('tap'); openProfileEdit(); });
+
+  const tag = '#' + s.profile.tag;
+  const tagRow = h('div', { class: 'sx-tagrow' }, h('code', { class: 'sx-tagcode' }, tag),
+    sxBtn(null, { icon: 'copy', tone: 'ghost', small: true, label: 'Oyuncu etiketini kopyala', onClick: () => { void copyText(s.profile.tag).then(ok => shell.toast(ok ? 'Oyuncu etiketi kopyalandı.' : 'Kopyalanamadı.', ok ? 'ok' : 'warn')); } }));
+
+  const region = regionOf(s.res.trophies);
+  const next = nextRegion(s.res.trophies);
+  const regionLine = h('div', { class: 'sx-region' }, icon('castle'), h('div', { class: 'sx-grow' }, h('b', null, region.name),
+    h('small', null, next ? `Sonraki bölge için ${fmtNum(next.minTrophies - s.res.trophies)} kupa` : 'En yüksek bölgedesin')));
+
+  return h('section', { class: 'sx-hero' },
+    h('div', { class: 'sx-hero-top' }, avatarBtn,
+      h('div', { class: 'sx-hero-info' }, h('h2', { class: 'sx-hero-name' + (s.profile.name.length > 11 ? ' sx-hero-name--long' : '') }, s.profile.name), tagRow)),
+    h('div', { class: 'sx-xp' }, h('span', { class: 'sx-xp-l' }, 'Seviye ' + lv.level), sxBar(lv.frac, lv.max ? 'MAKS' : `XP ${fmtNum(lv.xp)}/${fmtNum(lv.need)}`)),
+    h('div', { class: 'sx-chips' }, sxChip('trophy', fmtNum(s.res.trophies), 'Kupa'), sxChip('crown', fmtNum(s.res.bestTrophies), 'En iyi kupa'),
+      sxChip('gold', fmtNum(s.res.gold), 'Altın'), sxChip('gem', fmtNum(s.res.gems), 'Mücevher'), sxChip('essence', fmtNum(s.res.essence), 'Öz')),
+    regionLine);
+}
+
+function statsPanel(): HTMLElement {
+  const rows = statRows(getSave());
+  const fmt = (r: { value: number; kind?: 'pct' }): string => (r.kind === 'pct' ? pct(r.value) : fmtNum(r.value));
+  const top = rows.slice(0, 3); const rest = rows.slice(3);
+  return sxPanelWith({ title: 'Savaş İstatistikleri' },
+    h('div', { class: 'sx-stat-grid' }, ...top.map(r => sxStatTile(r.icon, r.label, fmt(r)))),
+    h('div', { class: 'sx-list sx-list--tight' }, ...rest.map(r => h('div', { class: 'sx-kv' }, h('span', { class: 'sx-kv-l' }, icon(r.icon), r.label), h('b', { class: 'num' }, fmt(r))))));
+}
+
+function achievementsPanel(): HTMLElement {
+  const rows = achievementRows(getSave());
+  const done = rows.filter(r => r.done).length;
+  return sxPanelWith({ title: 'Başarımlar', aside: `${done}/${rows.length}` }, h('div', { class: 'sx-list' }, ...rows.map(r =>
+    h('div', { class: `sx-ach ${r.done ? 'is-done' : ''}` },
+      h('span', { class: 'sx-ach-ic' }, icon(r.done ? 'achievement' : 'lock')),
+      h('div', { class: 'sx-grow' }, h('b', { class: 'sx-line-title' }, r.name), h('small', { class: 'sx-line-sub' }, r.desc),
+        r.done ? null : sxBar(r.frac, `${fmtNum(r.value)}/${fmtNum(r.goal)}`, 'violet')),
+      r.done ? sxTag('TAMAM', 'ok') : h('span', { class: 'sx-chip sx-chip--sm', title: 'Ödül' }, icon('gem'), h('b', { class: 'num' }, '+' + fmtNum(r.gems)))))));
+}
 
 export function register(): void {
+  shell.registerOpener('settings', () => openSettings());
+  shell.registerOpener('profileEdit', () => openProfileEdit());
   shell.register('profile', root => {
-    const sc = page(root, 'OYUNCU', 'Profil', 'İlerleme ve kayıt ayarlarını yönet.');
+    const sc = h('div', { class: 'sx sx-profile scroll' });
+    root.appendChild(sc);
     const render = (): void => {
-      const s = getSave(); const cloud = cloudStatus();
-      const name = h('input', { class: 'profile-name-input', value: s.profile.name, maxlength: '16', placeholder: 'Oyuncu adı' }) as HTMLInputElement;
-      name.addEventListener('change', () => {
-        const value = name.value.trim().slice(0, 16);
-        if (!value) { name.value = s.profile.name; return; }
-        update(x => { x.profile.name = value; }); shell.toast('Oyuncu adı kaydedildi.', 'ok');
-      });
-      const status = h('div', { class: `cloud-state ${cloud.state}` }, h('b', null, cloud.state === 'synced' ? 'Bulut bağlı' : cloud.state === 'syncing' ? 'Eşitleniyor' : cloud.state === 'offline' ? 'Çevrimdışı' : 'Yerel kayıt'), h('small', null, cloud.message));
+      sc.classList.toggle('sx--calm', getSave().settings.reducedMotion);
       sc.replaceChildren(
-        currencyRow(),
-        h('div', { class: 'profile-hero' }, h('div', { class: 'profile-avatar' }, h('img', { src: getCardArtUrl(s.profile.avatar), alt: '' })), h('div', { class: 'profile-hero-info' }, h('span', { class: 'eyebrow' }, `OYUNCU SEVİYE ${s.profile.level}`), name, h('small', null, `#${s.profile.tag}`))),
-        h('div', { class: 'stat-grid' }, stat('Kupa', s.res.trophies), stat('En iyi kupa', s.res.bestTrophies), stat('XP', `${s.profile.xp}/${xpForNext(s.profile.level)}`), stat('Maç', s.stats.battles), stat('Zafer', s.stats.wins), stat('Kart kullanımı', s.stats.cardsPlayed)),
-        panel('Avatar seç', h('div', { class: 'avatar-picker' }, ...ANIMALS.filter(a => (s.cards[a.id]?.lv ?? 0) > 0).map(a => {
-          const b = h('button', { class: `avatar-option ${s.profile.avatar === a.id ? 'on' : ''}`, type: 'button' }, h('img', { src: getCardArtUrl(a.id), alt: a.name }), h('small', null, a.name));
-          b.addEventListener('click', () => update(x => { x.profile.avatar = a.id; })); return b;
-        }))),
-        panel('Cloudflare kayıt eşitlemesi', status, h('small', { class: 'muted-text' }, `Oyuncu cihaz kimliği: ${cloud.playerId.slice(0, 8)}…`), action('Şimdi eşitle', () => { void syncNow().then(ok => shell.toast(ok ? 'Bulut kaydı güncel.' : 'Bulut bağlantısı kurulamadı; yerel kayıt korunuyor.', ok ? 'ok' : 'warn')); }, 'primary')),
-        panel('Kayıt yedeği', action('Yedeği indir (JSON)', () => {
-          const blob = new Blob([exportSave()], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'arena-kayit-yedegi.json'; a.click(); URL.revokeObjectURL(url);
-        }, 'secondary'), (() => {
-          const inp = h('input', { type: 'file', accept: 'application/json,.json', class: 'file-input' }) as HTMLInputElement;
-          inp.addEventListener('change', () => {
-            const f = inp.files?.[0]; if (!f) return;
-            const reader = new FileReader(); reader.onload = () => {
-              const r = importSave(String(reader.result ?? ''));
-              shell.toast(r.ok ? 'Yedek yüklendi.' : r.reason ?? 'Yedek yüklenemedi.', r.ok ? 'ok' : 'err');
-            }; reader.readAsText(f);
-          });
-          return h('label', { class: 'arena-button secondary file-label' }, 'Yedek yükle', inp);
-        })()),
-        panel('Ayarlar', h('label', { class: 'setting-row' }, h('span', null, 'Ses efektleri'), h('input', { type: 'checkbox', checked: s.settings.sound, onchange: (e: Event) => update(x => { x.settings.sound = (e.target as HTMLInputElement).checked; }) })), h('label', { class: 'setting-row' }, h('span', null, 'Titreşim'), h('input', { type: 'checkbox', checked: s.settings.vibrate, onchange: (e: Event) => update(x => { x.settings.vibrate = (e.target as HTMLInputElement).checked; }) }))),
-        panel('Kayıt sıfırlama', h('small', { class: 'warning-text' }, 'Bu işlem bu cihazdaki ilerlemeyi siler. Önce yedek indirmen önerilir.'), action('Oyunu sıfırla', () => {
-          void shell.confirm({ title: 'İlerleme sıfırlansın mı?', text: 'Bu cihazdaki Arena ilerlemesi sıfırlanacak.', yes: 'Sıfırla', danger: true }).then(ok => { if (ok) { resetSave(); shell.toast('Yeni oyun başlatıldı.', 'ok'); } });
-        }, 'danger')),
+        sxHeader('OYUNCU', 'Profil', sxBtn(null, { icon: 'gear', tone: 'ghost', label: 'Ayarlar', onClick: openSettings })),
+        hero(), statsPanel(), achievementsPanel(),
+        h('div', { class: 'sx-btnrow' }, sxBtn('Profili Düzenle', { tone: 'violet', icon: 'edit', onClick: openProfileEdit }), sxBtn('Ayarlar', { tone: 'ghost', icon: 'gear', onClick: openSettings })),
       );
     };
-    render(); const off1 = subscribe(render); const off2 = onCloudStatus(render); return () => { off1(); off2(); };
+    render();
+    return subscribe(render);
   });
 }
