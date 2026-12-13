@@ -9,3 +9,4 @@ import './store.test';
 import '../src/screens/cards/cards.test';
 import './social.test';
 import './battle-integration.test';
+import './battle-center.test';
