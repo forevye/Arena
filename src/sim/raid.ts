@@ -1,0 +1,300 @@
+// Saf, tohumlu, deterministik hisar baskını simülasyonu (16×16). Sözleşme: ./types.ts (RaidSim).
+import { ARENA, BUILDING_MAP, CARD_MAP, MAX_TROOPS, RAID, isSpell, isTroop, spellDef, troopDef } from '../../shared/rules/data';
+import { ReserveTracker, armyTotal } from '../../shared/rules/army';
+import { footprint, levelDef } from '../../shared/rules/farm';
+import { hashStr, mulberry32, rngRange } from '../../shared/rng';
+import type { BattleResult } from '../../shared/types';
+import { botProfile } from './bots';
+import {
+  DT, castSpell, damageUnit, dist, living, makeUnit, moveSpeed, separate, strike, tickShots, tickZones, upkeep,
+  type Point, type Shot, type Unit, type World, type Zone,
+} from './units';
+import type { PlayCheck, RaidBuilding, RaidEvent, RaidSetup, RaidSim, Team } from './types';
+
+type Building = RaidBuilding & { cd: number; frozenT: number };
+interface Nav { version: number; target: Building | null; path: number[] }
+const W = RAID.gridW, H = RAID.gridH, CELLS = W * H, BREAK = 1000;
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const cellOf = (x: number, y: number): number => clamp(Math.floor(y), 0, H - 1) * W + clamp(Math.floor(x), 0, W - 1);
+const center = (c: number): Point => ({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+const aim = (b: Building, x: number, y: number): Point => ({ x: clamp(x, b.x, b.x + b.w), y: clamp(y, b.y, b.y + b.d) });
+const gap = (b: Building, x: number, y: number): number => { const p = aim(b, x, y); return Math.hypot(p.x - x, p.y - y); };
+
+export function createRaidSim(setup: RaidSetup): RaidSim {
+  const { attacker, mode } = setup;
+  const profile = botProfile(setup.opponent.botId);
+  for (const [id, n] of Object.entries(attacker.reserve)) {
+    if (!Object.hasOwn(CARD_MAP, id) || !isTroop(CARD_MAP[id]) || !Number.isInteger(n) || n < 0) throw new Error('Geçersiz rezerv: ' + id);
+  }
+  if (armyTotal(attacker.reserve) > MAX_TROOPS) throw new Error(`Rezerv en fazla ${MAX_TROOPS} birlik olabilir.`);
+  for (const id of attacker.spells) if (!Object.hasOwn(CARD_MAP, id) || !isSpell(CARD_MAP[id])) throw new Error('Bilinmeyen büyü: ' + id);
+
+  const buildings: Building[] = setup.buildings.map(b => {
+    if (!Object.hasOwn(BUILDING_MAP, b.kind)) throw new Error('Bilinmeyen yapı: ' + b.kind);
+    const f = footprint(b), hp = levelDef(b.kind, b.level).hp;
+    return { id: b.id, kind: b.kind, level: b.level, x: f.x, y: f.y, w: f.w, d: f.d, rot: b.rot ?? 0, hp, maxHp: hp, destroyed: false, hitFlash: 0, atk: 0, cd: 0, frozenT: 0 };
+  });
+  const grid: (Building | null)[] = Array<Building | null>(CELLS).fill(null);
+  const occupy = (b: Building, value: Building | null): void => {
+    for (let y = Math.max(0, b.y); y < Math.min(H, b.y + b.d); y++) for (let x = Math.max(0, b.x); x < Math.min(W, b.x + b.w); x++) grid[y * W + x] = value;
+  };
+  for (const b of buildings) occupy(b, b);
+
+  const side: Team = mode === 'defense' ? 1 : 0, defenders: Team = side ? 0 : 1;   // saldıran / savunan
+  const tracker = new ReserveTracker(attacker.reserve);
+  const spellsLeft: Record<string, number> = Object.fromEntries(Array.from(new Set(attacker.spells)).slice(0, RAID.spellSlots).map(id => [id, RAID.spellCharges]));
+  const levelFor = (id: string): number => attacker.levels[id] ?? attacker.levelBase;
+  const units: Unit[] = [], shots: Shot[] = [], zones: Zone[] = [], navs = new Map<number, Nav>();
+  let events: RaidEvent[] = [], seq = 1, version = 0, time = 0, acc = 0, stars = 0, razed = 0, towersDown = 0;
+  let result: BattleResult | null = null;
+  const total = buildings.reduce((s, b) => s + (b.kind === 'fence' ? 0 : b.maxHp), 0);   // duvarlar sayılmaz (K4)
+  const stats = { cardsPlayed: 0, animalsDeployed: 0, animalsLost: 0, spellsCast: 0, damage: 0, towersDestroyed: 0, towersLost: 0, energySpent: 0 };
+  const destruction = (): number => (total ? Math.floor(100 * razed / total) : 0);
+  const loot = (): number => (mode === 'defense' ? 0 : Math.round(setup.lootable * RAID.lootPct * destruction() / 100));
+
+  function finish(reason: string): void {
+    if (result) return;
+    result = {
+      mode, outcome: stars ? 'win' : 'lose', stars, destruction: destruction(), loot: loot(), durationSec: Math.round(time), reason,
+      opponent: { name: setup.opponent.name, avatar: profile.avatar, isBot: true, botId: profile.id, level: setup.opponent.level, trophies: setup.opponent.trophies },
+      stats: { ...stats, damage: Math.round(stats.damage), towersDestroyed: side ? 0 : towersDown, towersLost: side ? towersDown : 0 },
+      yourTowers: side ? towersDown : 0, theirTowers: side ? 0 : towersDown,
+    };
+    events.push({ e: 'end', stars });
+  }
+  function hurtUnit(u: Unit, dmg: number): void {
+    if (!living(u) || result) return;
+    damageUnit(u, dmg);
+    events.push({ e: 'hit', x: u.x, y: u.y, dmg: Math.round(dmg), target: 'unit' });
+    if (living(u)) return;
+    stats.animalsLost++;
+    events.push({ e: 'death', unit: u.id, card: u.card, x: u.x, y: u.y });
+  }
+  function hurtBuilding(b: Building, dmg: number): void {
+    if (b.destroyed || result) return;
+    stats.damage += Math.min(b.hp, dmg);
+    b.hp -= dmg; b.hitFlash = 0.15;
+    events.push({ e: 'hit', x: b.x + b.w / 2, y: b.y + b.d / 2, dmg: Math.round(dmg), target: 'building' });
+    if (b.hp > 0.001) return;
+    b.hp = 0; b.destroyed = true; b.atk = 0;
+    occupy(b, null); version++;
+    events.push({ e: 'buildingDown', id: b.id, kind: b.kind });
+    if (b.kind === 'tower') towersDown++;
+    if (b.kind !== 'fence') razed += b.maxHp;
+    const pct = destruction();
+    const n = (pct >= RAID.starPct ? 1 : 0) + (buildings.some(o => o.kind === 'barn' && o.destroyed) ? 1 : 0) + (pct === 100 ? 1 : 0);
+    if (n > stars) { stars = n; events.push({ e: 'star', stars }); }
+    if (buildings.every(o => o.destroyed || o.kind === 'fence')) finish('Tüm yapılar yıkıldı');
+  }
+
+  const world: World<Building> = {
+    units, shots, zones, nextId: () => seq++,
+    foeStructs: team => (team === side ? buildings.filter(b => !b.destroyed) : []),
+    gap, aim, hurtUnit, hurtStruct: hurtBuilding,
+    freezeStruct: (b, sec) => { b.frozenT = Math.max(b.frozenT, sec); },
+  };
+
+  /** Yakın dövüşte araya başka bir yapı (özellikle duvar) giriyorsa vurulamaz. */
+  function walled(from: Point, b: Building): boolean {
+    const to = aim(b, from.x, from.y), own = grid[cellOf(from.x, from.y)], n = Math.ceil(dist(from, to) * 4);
+    for (let i = 1; i < n; i++) {
+      const o = grid[cellOf(from.x + (to.x - from.x) * i / n, from.y + (to.y - from.y) * i / n)];
+      if (o && o !== b && o !== own) return true;
+    }
+    return false;
+  }
+  function inReach(p: Point, u: Unit, b: Building): boolean {
+    const d = troopDef(u.card);
+    return gap(b, p.x, p.y) <= d.range + u.radius && (d.attackType === 'ranged' || !walled(p, b));
+  }
+
+  /** Hedef ve yol. Yol yoksa en ucuz yoldaki ilk engel (duvar dahil) hedeflenir; eşitlikte küçük id. */
+  function plan(u: Unit): Nav {
+    const d = troopDef(u.card);
+    const standing = buildings.filter(b => !b.destroyed && b.kind !== 'fence');
+    const liked = standing.filter(b => d.raidTarget === 'defense' ? b.kind === 'tower'
+      : d.raidTarget === 'resource' && (b.kind === 'goldfield' || b.kind === 'storage' || b.kind === 'lab'));
+    const goals = (liked.length ? liked : standing).sort((a, b) => (a.id < b.id ? -1 : 1));
+    if (!goals.length) return { version, target: null, path: [] };
+    // Dijkstra: yapı hücresinden geçmek "önce yık" demektir, bu yüzden açık yol her zaman daha ucuzdur.
+    const cost = Array<number>(CELLS).fill(Infinity), prev = Array<number>(CELLS).fill(-1), done = new Uint8Array(CELLS);
+    const first = Array<Building | null>(CELLS).fill(null);
+    const start = cellOf(u.x, u.y);
+    cost[start] = 0;
+    for (;;) {
+      let c = -1;
+      for (let i = 0; i < CELLS; i++) if (!done[i] && cost[i] < Infinity && (c < 0 || cost[i] < cost[c])) c = i;
+      if (c < 0) break;
+      done[c] = 1;
+      const cx = c % W, cy = Math.floor(c / W);
+      for (const [dx, dy] of DIRS) {
+        const x = cx + dx, y = cy + dy;
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const n = y * W + x, o = grid[n];
+        if (dx && dy && (o || grid[c] || grid[cy * W + x] || grid[y * W + cx])) continue;   // köşe kesme yok
+        const next = cost[c] + (dx && dy ? Math.SQRT2 : 1) + (o ? BREAK + o.maxHp / 100 : 0);
+        const block = first[c] ?? o;
+        if (next < cost[n] - 1e-9 || (next < cost[n] + 1e-9 && !done[n] && block && first[n] && block.id < first[n]!.id)) {
+          cost[n] = next; prev[n] = c; first[n] = block;
+        }
+      }
+    }
+    let best: { b: Building; cell: number } | null = null;
+    for (const b of goals) for (let c = 0; c < CELLS; c++) {
+      if (cost[c] === Infinity || grid[c] === b || (best && cost[c] >= cost[best.cell] - 1e-9) || !inReach(center(c), u, b)) continue;
+      best = { b, cell: c };
+    }
+    if (!best) return { version, target: goals[0], path: [] };
+    const path: number[] = [];
+    for (let c = best.cell; c >= 0 && c !== start; c = prev[c]) path.unshift(c);
+    const k = path.findIndex(c => grid[c]);
+    return k < 0 ? { version, target: best.b, path } : { version, target: grid[path[k]], path: path.slice(0, k) };
+  }
+
+  function act(u: Unit): void {
+    let nav = navs.get(u.id);
+    if (!nav || nav.version !== version) navs.set(u.id, nav = plan(u));
+    const b = nav.target, d = troopDef(u.card);
+    u.atk = 0;
+    if (!b) { u.state = 'idle'; return; }
+    if (u.targetKey !== b.id) { u.targetKey = b.id; if (d.ability.id === 'stunFirst') u.hits = 0; }
+    if (inReach(u, u, b)) {
+      u.state = 'attack'; u.facing = b.x + b.w / 2 >= u.x ? 1 : -1;
+      if (!u.cd) {
+        u.cd = d.atkInterval;
+        const { ranged, heavy } = strike(world, u, b);
+        events.push({ e: 'attack', kind: ranged ? 'ranged' : 'melee', x: u.x, y: u.y, heavy });
+      }
+      u.atk = 1 - u.cd / d.atkInterval;
+      return;
+    }
+    u.state = 'walk';
+    let step = moveSpeed(u) * DT;
+    while (step > 1e-6) {
+      const here = center(cellOf(u.x, u.y));
+      const p = nav.path.length ? center(nav.path[0]) : dist(u, here) > 0.05 ? here : aim(b, u.x, u.y);
+      const len = dist(u, p);
+      if (len < 1e-6) { if (!nav.path.length) break; nav.path.shift(); continue; }
+      const s = Math.min(step, len);
+      u.facing = p.x >= u.x ? 1 : -1;
+      u.x += (p.x - u.x) / len * s; u.y += (p.y - u.y) / len * s;
+      u.walked += s; step -= s;
+      if (s < len || !nav.path.length) break;
+      nav.path.shift();
+    }
+  }
+
+  const inside = (x: number, y: number): boolean => x >= 0 && x <= W && y >= 0 && y <= H;
+  function checkDeploy(card: string, x: number, y: number): PlayCheck {
+    const no = (reason: string): PlayCheck => ({ ok: false, reason });
+    if (result) return no('Savaş bitti.');
+    if (!tracker.canSpawn(card)) return no('Bu birliğin kalmadı.');
+    if (!inside(x, y)) return no('Alanın dışı.');
+    const r = RAID.deployRing;
+    if (!(x < r || x >= W - r || y < r || y >= H - r)) return no('Birliği yalnızca yapı alanının dışına indirebilirsin.');
+    return grid[cellOf(x, y)] ? no('Burada bir yapı var.') : { ok: true };
+  }
+  function checkCast(card: string, x: number, y: number): PlayCheck {
+    if (result) return { ok: false, reason: 'Savaş bitti.' };
+    if (!(spellsLeft[card] > 0)) return { ok: false, reason: 'Bu büyü hakkın kalmadı.' };
+    return inside(x, y) ? { ok: true } : { ok: false, reason: 'Alanın dışı.' };
+  }
+  function doDeploy(card: string, x: number, y: number): PlayCheck {
+    const res = checkDeploy(card, x, y);
+    if (!res.ok) return res;
+    tracker.spawn(card);
+    const u = makeUnit(seq++, side, card, levelFor(card), x, y);
+    units.push(u);
+    stats.animalsDeployed++; stats.cardsPlayed++;
+    events.push({ e: 'deploy', unit: u.id, card, x, y });
+    return res;
+  }
+  function doCast(card: string, x: number, y: number): PlayCheck {
+    const res = checkCast(card, x, y);
+    if (!res.ok) return res;
+    spellsLeft[card]--; stats.spellsCast++; stats.cardsPlayed++;
+    const { fx, radius } = spellDef(card).spell;
+    events.push({ e: 'spell', card, fx, x, y, radius });
+    castSpell(world, side, card, levelFor(card), x, y);
+    return res;
+  }
+
+  // Savunma testi: saldıran bot birliklerini tek kenardan indirir, sonra büyülerini kullanır.
+  const ai = mulberry32((setup.seed ^ hashStr('attack')) >>> 0);
+  const edge = Math.floor(ai() * 4);
+  let aiWait = 1;
+  function botAttack(): void {
+    if ((aiWait -= DT) > 0) return;
+    aiWait = rngRange(ai, 0.8, 1.8);
+    const ids = Object.keys(attacker.reserve).filter(id => tracker.left(id) > 0);
+    if (ids.length) {
+      const id = ids.reduce((a, b) => (troopDef(b).hp > troopDef(a).hp ? b : a));   // önce dayanıklılar
+      const along = rngRange(ai, 3, 13);
+      const [x, y] = [[along, 0.7], [W - 0.7, along], [along, H - 0.7], [0.7, along]][edge];
+      doDeploy(id, x, y);
+      return;
+    }
+    for (const id of Object.keys(spellsLeft)) {
+      const fx = spellDef(id).spell.fx;
+      const hurting = fx === 'lightning' || fx === 'poison' || fx === 'freeze';
+      const unit = hurting ? undefined : units.find(u => living(u) && (fx !== 'heal' || u.hp < u.maxHp * 0.6));
+      const tower = hurting ? buildings.find(b => !b.destroyed && b.kind === 'tower') : undefined;
+      const at = unit ?? (tower && { x: tower.x + tower.w / 2, y: tower.y + tower.d / 2 });
+      if (at && doCast(id, at.x, at.y).ok) return;
+    }
+  }
+
+  function tick(): void {
+    time += DT;
+    if (mode === 'defense') botAttack();
+    tickZones(world);
+    for (const u of units) if (!result && upkeep(u, units)) act(u);
+    separate(units, (x, y) => x >= 0 && x <= W && y >= 0 && y <= H && !grid[cellOf(x, y)]);
+    for (const t of buildings) {
+      t.hitFlash = Math.max(0, t.hitFlash - DT); t.frozenT = Math.max(0, t.frozenT - DT);
+      if (t.kind !== 'tower' || t.destroyed || t.level < 1) continue;
+      const spec = levelDef('tower', t.level), from = { x: t.x + t.w / 2, y: t.y + t.d / 2 };
+      const every = spec.atkInterval ?? 1;
+      t.cd = Math.max(0, t.cd - DT);
+      t.atk = t.cd ? 1 - t.cd / every : 0;
+      if (t.frozenT || t.cd || result) continue;
+      const foe = units.filter(u => living(u) && dist(from, u) <= (spec.range ?? 0)).sort((a, b) => dist(from, a) - dist(from, b))[0];
+      if (!foe) continue;
+      t.cd = every;
+      events.push({ e: 'attack', kind: 'tower', x: from.x, y: from.y, heavy: false });
+      shots.push({ id: seq++, team: defenders, kind: 'cannon', x1: from.x, y1: from.y, x2: foe.x, y2: foe.y, t: 0,
+        dur: Math.max(DT, dist(from, foe) / ARENA.sideTower.projSpeed), hit: () => hurtUnit(foe, spec.dmg ?? 0) });
+    }
+    tickShots(shots);
+    for (let i = units.length - 1; i >= 0; i--) if (units[i].deadT >= 1) { navs.delete(units[i].id); units.splice(i, 1); }
+    if (result) return;
+    if (time >= RAID.durationSec - 1e-9) finish('Süre doldu');
+    else if (!tracker.leftTotal() && !units.some(living) && !shots.length && !zones.length
+      && !Object.keys(spellsLeft).some(id => spellsLeft[id] > 0 && ['lightning', 'poison'].includes(spellDef(id).spell.fx))) finish('Birliklerin tükendi');
+  }
+
+  const botOnly: PlayCheck = { ok: false, reason: 'Savunma testinde saldıran bottur.' };
+  return {
+    get phase() { return result ? 'ended' : 'deploy'; },
+    get clock() { return Math.max(0, RAID.durationSec - time); },
+    units, buildings, projectiles: shots, zones,
+    get stars() { return stars; },
+    get destruction() { return destruction(); },
+    get loot() { return loot(); },
+    get reserveLeft() { return tracker.snapshot(); },
+    get spellsLeft() { return { ...spellsLeft }; },
+    get deployed() { return tracker.deployed; },
+    step(dt) {
+      acc += Math.min(0.1, Math.max(0, dt || 0));
+      while (acc >= DT - 1e-9 && !result) { acc -= DT; tick(); }
+    },
+    canDeploy: (c, x, y) => (mode === 'defense' ? botOnly : checkDeploy(c, x, y)),
+    deploy: (c, x, y) => (mode === 'defense' ? botOnly : doDeploy(c, x, y)),
+    canCast: (c, x, y) => (mode === 'defense' ? botOnly : checkCast(c, x, y)),
+    cast: (c, x, y) => (mode === 'defense' ? botOnly : doCast(c, x, y)),
+    drainEvents() { const out = events; events = []; return out; },
+    endNow() { finish('Savaşı bitirdin'); },
+    result: () => result,
+  };
+}

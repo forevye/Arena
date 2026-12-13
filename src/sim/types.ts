@@ -8,7 +8,7 @@ export interface SideSetup {
   name: string; botId?: string;
   deck: string[];                          // 8 kart kimliği (arena)
   levels: Record<string, number>;          // kart başına seviye
-  reserve: Record<string, number>;         // hayvan başına adet, toplam ≤ 10 (ReserveTracker)
+  reserve: Record<string, number>;         // birlik başına adet, toplam ≤ 10 (ReserveTracker)
 }
 
 /* ───────────── ARENA ───────────── */
@@ -37,7 +37,7 @@ export interface Projectile {
   x1: number; y1: number; x2: number; y2: number; t: number; dur: number;   // t: 0..1
 }
 export interface ZoneEffect { id: number; team: Team; fx: 'heal' | 'lightning' | 'haste' | 'shield' | 'poison' | 'freeze'; x: number; y: number; radius: number; age: number; life: number }
-export interface HandCard { card: string; cost: number; kind: 'animal' | 'spell'; left: number /* hayvan: kalan adet; büyü: -1 */ }
+export interface HandCard { card: string; cost: number; kind: 'troop' | 'spell'; left: number /* birlik: kalan adet; büyü: -1 */ }
 
 export type PlayCheck = { ok: true } | { ok: false; reason: string };
 export type ArenaEvent =
@@ -68,8 +68,8 @@ export interface ArenaSim {
   readonly projectiles: readonly Projectile[];
   readonly zones: readonly ZoneEffect[];
   readonly crowns: [number, number];       // [oyuncunun yıktığı, rakibin yıktığı] kule sayısı
-  readonly deployed: number;               // oyuncunun sahaya çıkardığı hayvan sayısı (≤10)
-  readonly reserveLeft: Record<string, number>;   // oyuncunun kalan hayvanları
+  readonly deployed: number;               // oyuncunun sahaya çıkardığı birlik sayısı (≤10)
+  readonly reserveLeft: Record<string, number>;   // oyuncunun kalan birlikleri
   step(dt: number): void;                  // sabit adım içeride yapılır; dt ≤ 0.1
   canPlay(hand: number, x: number, y: number): PlayCheck;   // x,y dünya karesi
   play(hand: number, x: number, y: number): PlayCheck;

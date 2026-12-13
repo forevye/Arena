@@ -13,7 +13,7 @@ const H = 3600 * 1000;
 
 const result = (over: Partial<BattleResult> = {}): BattleResult => ({
   mode: 'arena', outcome: 'win', stars: 0, destruction: 0, durationSec: 120, reason: 'castle',
-  opponent: { name: 'Acemi Çiftçi', avatar: 'chicken', isBot: true, botId: 'acemi', level: 1, trophies: 0 },
+  opponent: { name: 'Acemi Çiftçi', avatar: 'veilarcher', isBot: true, botId: 'acemi', level: 1, trophies: 0 },
   stats: { cardsPlayed: 8, animalsDeployed: 6, animalsLost: 2, spellsCast: 2, damage: 3000, towersDestroyed: 2, towersLost: 0, energySpent: 30 },
   yourTowers: 0, theirTowers: 3, ...over,
 });
@@ -23,7 +23,7 @@ test('Sandık içeriği aynı tohumla aynıdır ve kartlar bölgeye göre açıl
   const a = rollChest(s, 'gold', mulberry32(7));
   const b = rollChest(s, 'gold', mulberry32(7));
   assert.deepEqual(a, b);
-  for (const c of a.cards) assert.ok(['goat','pig','cow','chicken','sheep','duck','heal','lightning','haste'].includes(c.id), c.id + ' bölge 1’de olmamalı');
+  for (const c of a.cards) assert.ok(['dreadguard','sigil_mage','oathknight','veilarcher','bonecaller','plaguealchemist','heal','lightning','haste'].includes(c.id), c.id + ' bölge 1’de olmamalı');
 });
 
 test('Sandık açma: hazır değilse mücevherle, yeterli mücevher yoksa olmaz', () => {
@@ -176,20 +176,20 @@ test('Büyük Ahır seviyesi yapı limitlerini ve azami seviyeyi belirler', () =
 });
 
 test('Kayıt: bozuk/kötü niyetli veri temizlenir, v1 kaydı göç eder', () => {
-  const garbage = normalizeSave({ v: 2, res: { gold: 1e99, gems: -5, trophies: 'x' }, cards: { goat: { lv: 99, n: -3 }, hack: { lv: 1, n: 1 } }, army: { reserve: { goat: 99, hack: 4, lightning: 3 } }, deck: ['goat', 'goat', 'hack', 'bear'] }, T0);
+  const garbage = normalizeSave({ v: 2, farm: newSave(T0).farm, res: { gold: 1e99, gems: -5, trophies: 'x' }, cards: { dreadguard: { lv: 99, n: -3 }, hack: { lv: 1, n: 1 } }, army: { reserve: { dreadguard: 99, hack: 4, lightning: 3 } }, deck: ['dreadguard', 'dreadguard', 'hack', 'obsidiangolem'] }, T0);
   assert.ok(garbage.res.gold <= 1e9); assert.equal(garbage.res.gems, 0);
-  assert.equal(garbage.cards.goat.lv, B.maxCardLevel); assert.equal(garbage.cards.goat.n, 0); assert.equal(garbage.cards.hack, undefined);
+  assert.equal(garbage.cards.dreadguard.lv, B.maxCardLevel); assert.equal(garbage.cards.dreadguard.n, 0); assert.equal(garbage.cards.hack, undefined);
   const owned = (id: string) => (garbage.cards[id]?.lv ?? 0) >= 1;
   assert.equal(checkDeck(garbage.deck, owned, true).ok, true);
   assert.equal(checkArmy(garbage.army.reserve, owned).ok, true);
   assert.equal(checkDeckArmy(garbage.deck, garbage.army.reserve).ok, true);
 
-  const legacy = migrateLegacy({ gold: 321, army: { bear: 3, goat: 2, nope: 5 } }, T0);
+  const legacy = migrateLegacy({ gold: 321, army: { obsidiangolem: 3, dreadguard: 2, nope: 5 } }, T0);
   assert.ok(legacy.res.gold >= 321);
-  assert.ok(legacy.cards.bear, 'eski ordudaki hayvan koleksiyona eklenir');
+  assert.ok(legacy.cards.obsidiangolem, 'eski ordudaki hayvan koleksiyona eklenir');
   assert.equal(checkDeckArmy(legacy.deck, legacy.army.reserve).ok, true);
-  assert.equal(normalizeSave(null, T0).v, 2);
-  assert.equal(normalizeSave('metin', T0).v, 2);
+  assert.throws(() => normalizeSave(null, T0));
+  assert.throws(() => normalizeSave('metin', T0));
 });
 
 test('Kayıt gidiş-dönüş (JSON) bozulmaz', () => {

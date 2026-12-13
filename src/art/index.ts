@@ -3,9 +3,9 @@ import { CARD_MAP } from '../../shared/rules/data';
 import { getCardArtUrl as animalArt, getPortraitUrl as animalPortrait, initAnimalArt } from './animals';
 import { getSpellArtUrl } from './cards-art';
 
-export { icon, ICON_NAMES, type IconName } from './icons';
+export { icon, unitIcon, ICON_NAMES, UNIT_ICON_IDS, type IconName, type UnitIconId, type UnitIconName, type AnyIconName } from './icons';
 export { drawAnimalSprite, animalScale, getPortraitUrl, type SpriteOpts, type AnimalAnim } from './animals';
-export { getSpellArtUrl, getChestUrl, getEmblemUrl, EMBLEM_COUNT, drawSpellFx } from './cards-art';
+export { getSpellArtUrl, getChestUrl, getEmblemUrl, EMBLEM_COUNT, drawSpellFx, getRarityFrameUrl, RARITY_FRAME_W, RARITY_FRAME_H } from './cards-art';
 
 /** Kart kimliği (hayvan ya da büyü) için kart illüstrasyonunun data URL'si. */
 export function getCardArtUrl(id: string): string {

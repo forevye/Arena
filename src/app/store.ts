@@ -1,7 +1,7 @@
 // Oyuncu kaydının tek sahibi. Tüm değişiklikler `update()` ile yapılır; kayıt otomatik saklanır.
 // Kurallar (shared/rules) saf fonksiyonlardır ve doğrudan `SaveData` üzerinde çalışır — sunucuya taşınabilir.
 import type { SaveData } from '../../shared/types';
-import { LEGACY_KEY, SAVE_KEY, newSave, normalizeSave, parseSave } from '../../shared/save';
+import { LEGACY_KEY, SAVE_KEY, BACKUP_KEY, CONTENT_REV, inspectSave, newSave, normalizeSave } from '../../shared/save';
 import { dayKey, ensureQuests, tickBuildings } from '../../shared/rules';
 import { hashStr, mulberry32, type Rng } from '../../shared/rng';
 
@@ -28,21 +28,59 @@ function writeStorage(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { storageOk = false; }
 }
 
-export function init(): { isNew: boolean } {
+export type SaveBlock = 'future' | 'corrupt' | 'backup-failed' | 'unreadable';
+let blocked: SaveBlock | null = null;
+let rawText: string | null = null;
+export const getSaveBlock = (): SaveBlock | null => blocked;
+export const getRawBackup = (): string | null => rawText;
+
+/** Ham kaydı yedekler; mevcut farklı yedeği ezmez. Yazım doğrulanamazsa false. */
+function backup(text: string): boolean {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(BACKUP_KEY) && localStorage.getItem(k) === text) return true;   // aynı kayıt zaten yedekte
+    }
+    const key = localStorage.getItem(BACKUP_KEY) === null ? BACKUP_KEY : `${BACKUP_KEY}.${Date.now()}`;
+    localStorage.setItem(key, text);
+    return localStorage.getItem(key) === text;
+  } catch { return false; }
+}
+
+function load(t: number): SaveData | null {
+  try { rawText = localStorage.getItem(SAVE_KEY) ?? localStorage.getItem(LEGACY_KEY); }
+  catch { storageOk = false; blocked = 'unreadable'; return null; }
+  if (rawText === null) return null;
+  let raw: unknown;
+  try { raw = JSON.parse(rawText); } catch { raw = null; }
+  const status = inspectSave(raw);
+  const old = status !== 'ok' || (raw as { contentRev?: number }).contentRev !== CONTENT_REV;
+  const saved = !old || backup(rawText);
+  if (status === 'future' || status === 'corrupt') { blocked = status; return null; }
+  if (!saved) { blocked = 'backup-failed'; return null; }
+  try { return normalizeSave(raw, t); } catch { blocked = 'corrupt'; return null; }
+}
+
+export function init(): { isNew: boolean; blocked: SaveBlock | null } {
   const t = now();
-  let loaded = parseSave(readStorage(SAVE_KEY), t);
-  let isNew = false;
-  if (!loaded) {
-    const legacy = readStorage(LEGACY_KEY);
-    if (legacy) { try { loaded = normalizeSave(JSON.parse(legacy), t); } catch { loaded = null; } }
-  }
-  if (!loaded) { loaded = newSave(t); isNew = true; }
-  save = loaded;
+  blocked = null;
+  const loaded = load(t);
+  const isNew = !loaded && !blocked;
+  save = loaded ?? newSave(t);   // engelliyken yalnızca bellekte yer tutucu
   tick();
   persistNow();
   window.addEventListener('pagehide', persistNow);
   document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
-  return { isNew };
+  return { isNew, blocked };
+}
+
+/** Yalnızca açık oyuncu onayından sonra çağrılmalı. */
+export function confirmNewSave(): { ok: boolean; reason?: string } {
+  if (!blocked) return { ok: false, reason: 'Kayıt engelli değil.' };
+  if (rawText === null || !backup(rawText)) return { ok: false, reason: 'Eski kayıt yedeklenemedi.' };
+  blocked = null;
+  resetSave();
+  return { ok: true };
 }
 
 function schedulePersist(): void {
@@ -50,6 +88,7 @@ function schedulePersist(): void {
   saveTimer = window.setTimeout(() => { saveTimer = 0; persistNow(); }, 400);
 }
 export function persistNow(): void {
+  if (blocked) return;
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
   save.lastSeen = now();
   writeStorage(SAVE_KEY, JSON.stringify(save));
@@ -93,18 +132,20 @@ export function tick(): void {
   if (changed) { schedulePersist(); notify(); }
 }
 
-export function exportSave(): string { return JSON.stringify(save); }
+export function exportSave(): string { return blocked ? '' : JSON.stringify(save); }
 export function importSave(text: string): { ok: boolean; reason?: string } {
+  if (blocked) return { ok: false, reason: 'Mevcut kayıt korumada.' };
   if (!text.trim()) return { ok: false, reason: 'Boş metin.' };
   if (text.length > 600_000) return { ok: false, reason: 'Kayıt çok büyük.' };
   let raw: unknown;
   try { raw = JSON.parse(text); } catch { return { ok: false, reason: 'Geçerli bir kayıt değil.' }; }
   if (typeof raw !== 'object' || raw === null || (raw as { v?: unknown }).v !== 2) return { ok: false, reason: 'Bu kayıt sürümü desteklenmiyor.' };
-  save = normalizeSave(raw, now());
+  try { save = normalizeSave(raw, now()); } catch { return { ok: false, reason: 'Kayıt bozuk ya da daha yeni sürümden.' }; }
   persistNow(); notify(); emit('imported');
   return { ok: true };
 }
 export function resetSave(): void {
+  if (blocked) return;
   save = newSave(now());
   persistNow(); notify(); emit('imported');
 }
