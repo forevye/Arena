@@ -17,7 +17,7 @@ const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: 'farm', label: 'Üs', icon: 'tab-farm' },
   { id: 'battle', label: 'Arena', icon: 'tab-battle' },
   { id: 'cards', label: 'Kartlar', icon: 'tab-cards' },
-  { id: 'clan', label: 'Görevler', icon: 'tab-clan' },
+  { id: 'clan', label: 'Klan', icon: 'tab-clan' },
   { id: 'profile', label: 'Profil', icon: 'tab-profile' },
 ];
 
@@ -179,7 +179,8 @@ function refreshBadges(): void {
   const s = getSave(), t = now();
   const b: Record<TabId, boolean> = { farm: false, battle: false, cards: false, clan: false, profile: false };
   b.farm = s.farm.buildings.some(x => (x.kind === 'goldfield' || x.kind === 'lab') && x.level >= 1 && stored(x, t) >= 40);
-  b.battle = s.chests.some(c => !!c && chestReady(c, t)) || freeChestReady(s, t) || dailyStatus(s, t).canClaim
+  // Günlük/ücretsiz sandık ve görev ödülleri artık Klan > Görevler sekmesinde.
+  b.clan = s.chests.some(c => !!c && chestReady(c, t)) || freeChestReady(s, t) || dailyStatus(s, t).canClaim
     || s.quests.list.some(q => !q.claimed && q.progress >= (B.quests.find(d => d.id === q.id)?.goal ?? Infinity));
   b.cards = CARDS.some(c => owns(s, c.id) && upgradeCheck(s, c.id).ok);
   for (const [id, el] of tabBtns) {
