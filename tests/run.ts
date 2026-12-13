@@ -6,3 +6,6 @@ import './farmview.test';
 import './sim.test';
 import './save.test';
 import './store.test';
+import '../src/screens/cards/cards.test';
+import './social.test';
+import './battle-integration.test';
