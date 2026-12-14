@@ -7,13 +7,13 @@ import { getSave, now, on, subscribe, update } from '../../app/store';
 import { onTick } from '../../app/ticker';
 import { haptic, sfx } from '../../app/audio';
 import {
-  applyView, buildStatus, clampView, defaultView, depthKey, fitScale, groundPoint, hudModel, panBy, pickBuilding,
-  producerBubble, snapPlacement, zoomAt, type View,
+  applyView, buildStatus, clampView, defaultView, depthKey, fitScale, groundPoint, hudModel, panBy,
+  producerBubble, resolveTap, snapPlacement, zoomAt, type View,
 } from '../../app/pure/farmview';
 import { BUILDING_MAP } from '../../../shared/rules/data';
 import {
   GRID_H, GRID_W, build, buildFencePath, canBuild, canPlace, clearDecor, collect, countKind, decorReward, expandFarm, expansionInfo, farmBounds, findFreeSpot, footprint, barnLevel, levelDef, limitFor,
-  moveBuilding, placementCells, speedUp, speedUpGems, startUpgrade, stored, upgradeInfo, isProducer,
+  moveBuilding, placementCells, speedUp, speedUpGems, startUpgrade, stored, totalBuilders, upgradeInfo, isProducer,
 } from '../../../shared/rules/farm';
 import { regionOf } from '../../../shared/rules/cards';
 import type { BuildingInst, BuildingKind, ThemeId } from '../../../shared/types';
@@ -24,6 +24,10 @@ import {
   buildingHeight, drawBuilding, drawBuildingThumb, drawFarmGround, drawScenery, drawWorldBackdrop, makeFarmDecor, type SceneryItem, type SceneryKind,
 } from '../../art/world';
 import { icon as iconSvg, type IconName } from '../../art';
+import { Life, creatureDepth, type Creature } from '../../art/life/sim';
+import { drawCreature, drawFireflies, drawRangeRing, drawSparks, animalScale } from '../../art/life/draw';
+import { lifeIcon, type LifeIconName } from '../../art/life/icons';
+import { lifeQuality } from '../../art/life/tuning';
 import { bar, btn, icon, setBar } from '../../ui/widgets';
 import { fitCanvas, h, loop } from '../../ui/dom';
 import { fmtDur, fmtNum } from '../../ui/format';
@@ -86,7 +90,13 @@ function mountFarm(root: HTMLElement): () => void {
   questBtn.addEventListener('click', () => { sfx('tap'); shell.open('clanTasks'); });
   const cardsBtn = h('button', { class: 'fh-rbtn', type: 'button', 'aria-label': 'Kartlar' }, icon('tab-cards'), h('small', null, 'Kart'));
   cardsBtn.addEventListener('click', () => { sfx('tap'); shell.goto('cards'); });
-  const rail = h('div', { class: 'fh-rail' }, questBtn, cardsBtn);
+  const railBtn = (ico: LifeIconName, text: string, label: string, opener: string): HTMLButtonElement => {
+    const b = h('button', { class: 'fh-rbtn fh-rbtn-' + ico, type: 'button', 'aria-label': label }, h('span', { class: 'icon', html: lifeIcon(ico), 'aria-hidden': 'true' }), h('small', null, text));
+    b.addEventListener('click', () => { sfx('tap'); haptic(8); shell.open(opener); });
+    return b;
+  };
+  const gardenBtn = railBtn('garden', 'Tarla', 'Tarla', 'garden'), marketBtn = railBtn('market', 'Pazar', 'Pazar', 'market');
+  const rail = h('div', { class: 'fh-rail' }, questBtn, cardsBtn, gardenBtn, marketBtn);
 
   const bigBtn = (cls: string, ico: IconName, label: string, on: () => void): HTMLButtonElement => {
     const b = h('button', { class: 'fh-big ' + cls, type: 'button' }, icon(ico, 'fh-big-ico'), h('span', { class: 'txt-outline-sm' }, label));
@@ -112,8 +122,11 @@ function mountFarm(root: HTMLElement): () => void {
   let selDecor: string | null = null;
   let place: Placement | null = null;
   let fencePath: FenceCell[] = [];
-  let t = 0;
+  let t = 0;          // animasyon saati (reducedMotion'da donar)
+  let clock = 0;      // gerçek geçen süre: yüzen yazıların ömrü donmuş animasyon saatine bağlı olmasın
   const floats: Float[] = [];
+  const save0 = getSave();
+  const life = new Life({ seed: (save0.raid.seed ^ save0.createdAt) >>> 0, scaleOf: animalScale });
   let theme: ThemeId = 'meadow';
   let decor: DecorItem[] = [];
   let decorKey = '';
@@ -182,8 +195,15 @@ function mountFarm(root: HTMLElement): () => void {
     sfx('clear'); haptic(14);
   }
 
-  function float(wx: number, wy: number, wz: number, text: string, color = '#FFE27A'): void { floats.push({ wx, wy, wz, text, color, born: t }); }
+  function float(wx: number, wy: number, wz: number, text: string, color = '#FFE27A'): void { floats.push({ wx, wy, wz, text, color, born: clock }); }
   const centerOf = (b: BuildingInst): { x: number; y: number } => { const f = footprint(b); return { x: f.x + f.w / 2, y: f.y + f.d / 2 }; };
+
+  function pokeCreature(c: Creature): void {
+    const reduced = getSave().settings.reducedMotion;
+    const text = life.poke(c, reduced);
+    float(c.x, c.y, c.z + life.heightUnits(c) + 0.35, text, c.kind === 'crow' ? '#C9B6E8' : c.kind === 'worker' ? '#FFD9A0' : '#BFF2A8');
+    sfx('tap'); haptic(6);
+  }
 
   /* ───── Eylemler ───── */
   function doCollect(b: BuildingInst): void {
@@ -477,7 +497,10 @@ function mountFarm(root: HTMLElement): () => void {
   function handleTap(sx: number, sy: number): void {
     if (place) { movePlacementTo(sx, sy); return; }
     const s = getSave(), tms = now();
-    const b = pickBuilding(cam, s.farm.buildings, sx, sy, heightOf);
+    // Canlıya dokunmak yalnızca tepki verir; yapı seçimi/taşıma aynı dokunuşta olduğu gibi çalışır (resolveTap iki sonucu ayrı hesaplar).
+    const tap = resolveTap<Creature>(cam, s.farm.buildings, sx, sy, heightOf, (x, y) => life.hit(cam, x, y));
+    if (tap.creature) pokeCreature(tap.creature);
+    const b = tap.building;
     if (!b) {
       const d = pickedDecor(sx, sy);
       if (d?.id) selectDecor(d.id); else { selectDecor(null); select(null); }
@@ -567,9 +590,9 @@ function mountFarm(root: HTMLElement): () => void {
       }
     }
     for (let i = floats.length - 1; i >= 0; i--) {
-      const f = floats[i], age = anim - f.born;
+      const f = floats[i], age = clock - f.born;
       if (age > 1.3) { floats.splice(i, 1); continue; }
-      const p = cam.project(f.wx, f.wy, f.wz + age * 0.9);
+      const p = cam.project(f.wx, f.wy, f.wz + (getSave().settings.reducedMotion ? 0 : age * 0.9));
       ctx.globalAlpha = Math.max(0, 1 - Math.max(0, age - 0.7) / 0.6);
       label(f.text, p.x, p.y, f.color, 16);
       ctx.globalAlpha = 1;
@@ -598,10 +621,31 @@ function mountFarm(root: HTMLElement): () => void {
     }
   }
 
+  /** Seçili (ya da yerleştirilen) kulenin menzil halkası. Menzil ızgara karesi cinsindendir. */
+  function drawRanges(anim: number): void {
+    const s = getSave();
+    if (place?.kind === 'tower') {
+      const lvl = place.mode === 'move' ? Math.max(1, buildingOf(place.id ?? null)?.level ?? 1) : 1, r = levelDef('tower', lvl).range;
+      const f = footprint({ kind: 'tower', x: place.x, y: place.y, rot: place.rot });
+      if (r) drawRangeRing(ctx, cam, f.x + f.w / 2, f.y + f.d / 2, r, anim);
+      return;
+    }
+    const b = buildingOf(sel);
+    if (!b || b.kind !== 'tower' || b.level < 1) return;
+    const r = levelDef('tower', b.level).range, f = footprint(b);
+    if (r) drawRangeRing(ctx, cam, f.x + f.w / 2, f.y + f.d / 2, r, anim);
+  }
+
   function frame(dt: number): void {
     const reduced = getSave().settings.reducedMotion;
-    t += reduced ? 0 : dt;
+    t += reduced ? 0 : dt; clock += dt;
     const anim = t, tms = now(), s = getSave();
+    // canlı arazi: önce dünya/ordu/inşaat bilgisi, sonra adım
+    life.setWorld(s.farm.buildings, s.farm.areaLevel ?? 0, heightOf);
+    life.setArmy(s.army.reserve);
+    life.setWorkers(totalBuilders(s));
+    life.setSites(s.farm.buildings);
+    life.update(dt, { reduced, quality: lifeQuality(s.settings.quality) });
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(Hh * dpr)) layout();
     applyView(cam, view, W, Hh);
     ensureCaches();
@@ -609,6 +653,7 @@ function mountFarm(root: HTMLElement): () => void {
     ctx.clearRect(0, 0, W, Hh);
     ctx.drawImage(backdrop!, 0, 0, W, Hh);
     ctx.drawImage(groundC!, 0, 0, W, Hh);
+    drawRanges(anim);
 
     // sahne: dekor + yapılar, arkadan öne
     type Item = { key: number; draw: () => void };
@@ -628,8 +673,11 @@ function mountFarm(root: HTMLElement): () => void {
         }),
       });
     }
+    const lifeOpts = { t: anim, reduced };
+    for (const c of life.creatures) items.push({ key: creatureDepth(cam, c), draw: () => drawCreature(ctx, cam, life, c, lifeOpts) });
     items.sort((a, b) => a.key - b.key);
     for (const it of items) it.draw();
+    if (!reduced) { drawSparks(ctx, cam, life.sparks); drawFireflies(ctx, cam, life.fireflies, anim); }
     drawPlacement(s.farm.buildings, anim);
     drawOverlays(s.farm.buildings, tms, anim);
   }
@@ -640,6 +688,7 @@ function mountFarm(root: HTMLElement): () => void {
     (window as unknown as Record<string, unknown>).__farm = {
       select: (id: string | null) => select(id), shop: openShop, setView: (v: Partial<View>) => setView({ ...view, ...v }), view: () => view,
       place: (kind: BuildingKind) => startPlacement({ mode: 'new', kind, rot: 0 }), cam: () => cam, W: () => W, fit: () => fitScale(cam, W, farmBounds(getSave().farm.areaLevel)),
+      life: () => life, save: () => getSave(), tap: (sx: number, sy: number) => handleTap(sx, sy), project: (x: number, y: number, z = 0) => cam.project(x, y, z),
     };
   }
 

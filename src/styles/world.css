@@ -1,0 +1,45 @@
+/* DÜNYA HARİTASI (Hesap 06) — tüm sınıflar `wd-` ön ekli. main.css'e `@import './world.css';` eklenmeli (Hesap 10). */
+.wd-root { position: absolute; inset: 0; overflow: hidden; background: var(--wd-bg, #1B1626); user-select: none; -webkit-user-select: none; }
+.wd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+.wd-canvas.wd-grab { cursor: grabbing; }
+.wd-top { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: center; pointer-events: none; }
+.wd-prot { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 4px 14px; border-radius: 18px;
+  background: linear-gradient(var(--wd-panel-1, #2A2230), var(--wd-panel-2, #3A2F3E)); border: 2px solid var(--wd-bronze, #B88A1E);
+  color: var(--wd-cream, #FFF3D6); font: 800 .95rem/1 var(--font); box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.wd-prot.on { border-color: var(--wd-moon, #7FB6E8); }
+.wd-prot.on .icon { color: var(--wd-moon, #7FB6E8); }
+.wd-prot.off { opacity: .8; }
+.wd-zoom { position: absolute; right: 8px; top: 56px; display: flex; flex-direction: column; gap: 8px; }
+.wd-zbtn { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 1.5rem; }
+.wd-prep { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center;
+  background: rgba(27,22,38,.82); color: var(--wd-cream, #FFF3D6); font: 700 .95rem/1.3 var(--font); }
+.wd-prep b { font-size: 1.25rem; }
+.wd-prep.hidden { display: none; }
+.wd-card-host { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; justify-content: center; pointer-events: none; }
+.wd-card { pointer-events: auto; width: 100%; max-width: 420px; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 16px;
+  background: linear-gradient(var(--wd-panel-1, #2A2230), var(--wd-panel-2, #3A2F3E)); border: 2px solid var(--wd-bronze, #B88A1E);
+  box-shadow: inset 0 2px 8px rgba(0,0,0,.45), 0 4px 0 rgba(0,0,0,.45); color: var(--wd-cream, #FFF3D6); }
+.wd-card.wd-in { animation: wd-up .2s ease-out; }
+@keyframes wd-up { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.wd-reduced .wd-card.wd-in { animation: none; }
+.wd-card-head { display: flex; align-items: center; gap: 10px; }
+.wd-av { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 12px; border: 2px solid var(--wd-bronze, #B88A1E); background: #1B1626; object-fit: cover; }
+.wd-av-ph { display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.wd-card-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.wd-name { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wd-stat { display: inline-flex; align-items: center; gap: 3px; font: 800 .85rem/1 var(--font); color: var(--wd-gold, #F3C34E); }
+.wd-me-tag { padding: 1px 6px; border-radius: 6px; border: 2px solid var(--ink); background: var(--wd-gold, #F3C34E); color: #2A1B24; font: 800 .65rem/1.2 var(--font); letter-spacing: .05em; }
+.wd-card .bot-tag { background: var(--wd-danger, #D8433B); }
+.wd-x { flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px; padding: 0; }
+.wd-note { min-height: 0; margin-top: 6px; font: 700 .85rem/1.25 var(--font); color: #d9cbb0; }
+.wd-note:empty { display: none; }
+.wd-note-bad { color: #ffb4ac; }
+.wd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.wd-act { flex: 1 1 120px; min-height: 44px; }
+.wd-attack { flex-grow: 1.4; }
+.wd-inspect { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wd-row { display: flex; justify-content: space-between; gap: 12px; font-size: 1rem; }
+.wd-row-k { font-weight: 700; opacity: .8; }
+.wd-hint { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: .85rem; opacity: .85; }
+@media (max-width: 340px) { .wd-prot { font-size: .85rem; padding: 4px 10px; } .wd-act { flex-basis: 100%; } }

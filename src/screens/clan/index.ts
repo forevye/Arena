@@ -20,6 +20,9 @@ import { rewardsView } from './rewards';
 type ClanTab = 'salon' | 'members' | 'chat' | 'tasks';
 interface View { el: HTMLElement; refresh(): void }
 
+/** Klan/sohbet bölümleri iptal: kod duruyor, yalnız gizli. */
+const CLAN_ENABLED: boolean = false;
+
 /** Oturum boyunca son seçilen sekme (ödül beklemiyorsa buradan devam edilir). */
 let lastTab: ClanTab | null = null;
 
@@ -184,7 +187,7 @@ export function register(): void {
     const sc = h('div', { class: 'sx sx-clan scroll' });
     root.appendChild(sc);
     // Ödül/görev bekliyorsa (ör. Üs ekranındaki "Görev" kısayolu) doğrudan GÖREVLER sekmesi açılır.
-    let tab: ClanTab = rewardsPending(getSave(), now()).total > 0 ? 'tasks' : lastTab ?? 'salon';
+    let tab: ClanTab = !CLAN_ENABLED || rewardsPending(getSave(), now()).total > 0 ? 'tasks' : lastTab ?? 'salon';
     const view = h('div', { class: 'sx-view' });
     let cur: View;
     const show = (): void => {
@@ -196,7 +199,7 @@ export function register(): void {
       { id: 'chat', label: 'SOHBET', icon: 'chat' }, { id: 'tasks', label: 'GÖREVLER', icon: 'quest' },
     ], tab, id => { tab = id; lastTab = id; show(); sc.scrollTop = 0; });
     const dot = (): void => tabs.setDot('tasks', rewardsPending(getSave(), now()).total > 0);
-    sc.append(sxHeader('KARANLIK KLAN SALONU', 'Klan'), tabs.el, view);
+    sc.append(sxHeader('GÜNLÜK ÖDÜLLER', 'Görevler'), ...(CLAN_ENABLED ? [tabs.el] : []), view);
     show(); dot();
     return subscribe(() => { dot(); cur.refresh(); });
   });
