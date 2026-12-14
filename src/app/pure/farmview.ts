@@ -169,3 +169,123 @@ export function hudModel(save: SaveData, now: number): HudModel {
       || save.quests.list.some(q => !q.claimed && q.progress >= (B.quests.find(d => d.id === q.id)?.goal ?? Infinity)),
   };
 }
+
+/* ───────────── Yürüme ızgarası ve yol bulma (canlılar için) ───────────── */
+
+/** Yapı alanı içindeki her kare: 1 = yürünemez (bina, duvar, inşaat alanı). Kare (cx, cy) dünya [cx, cx+1) × [cy, cy+1) aralığıdır. */
+export interface WalkGrid { min: number; max: number; size: number; blocked: Uint8Array }
+
+export function buildWalkGrid(buildings: readonly Pick<BuildingInst, 'kind' | 'x' | 'y' | 'rot'>[], bounds: FarmBounds = farmBounds()): WalkGrid {
+  const size = bounds.max - bounds.min;
+  const g: WalkGrid = { min: bounds.min, max: bounds.max, size, blocked: new Uint8Array(size * size) };
+  for (const b of buildings) {
+    const f = footprint(b);
+    for (let y = f.y; y < f.y + f.d; y++) for (let x = f.x; x < f.x + f.w; x++) {
+      if (cellInGrid(g, x, y)) g.blocked[(y - g.min) * size + (x - g.min)] = 1;
+    }
+  }
+  return g;
+}
+export const cellInGrid = (g: WalkGrid, cx: number, cy: number): boolean => cx >= g.min && cy >= g.min && cx < g.max && cy < g.max;
+export const cellBlocked = (g: WalkGrid, cx: number, cy: number): boolean => !cellInGrid(g, cx, cy) || g.blocked[(cy - g.min) * g.size + (cx - g.min)] === 1;
+export const cellOf = (wx: number, wy: number): Pt => ({ x: Math.floor(wx), y: Math.floor(wy) });
+export const cellCenter = (c: Pt): Pt => ({ x: c.x + 0.5, y: c.y + 0.5 });
+
+const NEIGH: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+/** Köşeden kesmeyen 8 yönlü A*. Başlangıç karesi yürünemez olsa bile çıkış yapılabilir. Hedef yürünemezse ya da erişilemezse null.
+ *  Dönen yol başlangıç hariç kare MERKEZLERİDİR (başlangıç = hedef ise boş dizi). */
+export function findPath(g: WalkGrid, from: Pt, to: Pt): Pt[] | null {
+  const s = cellOf(from.x, from.y), e = cellOf(to.x, to.y);
+  if (cellBlocked(g, e.x, e.y)) return null;
+  if (!cellInGrid(g, s.x, s.y)) return null;
+  if (s.x === e.x && s.y === e.y) return [];
+  const n = g.size, idx = (x: number, y: number): number => (y - g.min) * n + (x - g.min);
+  const gs = new Float64Array(n * n).fill(Infinity), prev = new Int32Array(n * n).fill(-1), closed = new Uint8Array(n * n);
+  const open: { i: number; f: number }[] = [];
+  const hf = (x: number, y: number): number => { const dx = Math.abs(x - e.x), dy = Math.abs(y - e.y); return dx + dy + (Math.SQRT2 - 2) * Math.min(dx, dy); };
+  gs[idx(s.x, s.y)] = 0; open.push({ i: idx(s.x, s.y), f: hf(s.x, s.y) });
+  while (open.length) {
+    let bi = 0;
+    for (let k = 1; k < open.length; k++) if (open[k].f < open[bi].f || (open[k].f === open[bi].f && open[k].i < open[bi].i)) bi = k;
+    const cur = open.splice(bi, 1)[0];
+    if (closed[cur.i]) continue;
+    closed[cur.i] = 1;
+    const cx = g.min + (cur.i % n), cy = g.min + Math.floor(cur.i / n);
+    if (cx === e.x && cy === e.y) {
+      const out: Pt[] = [];
+      for (let i = cur.i; i !== idx(s.x, s.y); i = prev[i]) out.push(cellCenter({ x: g.min + (i % n), y: g.min + Math.floor(i / n) }));
+      return out.reverse();
+    }
+    for (const [dx, dy] of NEIGH) {
+      const nx = cx + dx, ny = cy + dy;
+      if (cellBlocked(g, nx, ny)) continue;
+      if (dx !== 0 && dy !== 0 && (cellBlocked(g, cx + dx, cy) || cellBlocked(g, cx, cy + dy))) continue;   // köşeden kesme yok
+      const ni = idx(nx, ny);
+      if (closed[ni]) continue;
+      const ng = gs[cur.i] + (dx !== 0 && dy !== 0 ? Math.SQRT2 : 1);
+      if (ng < gs[ni]) { gs[ni] = ng; prev[ni] = cur.i; open.push({ i: ni, f: ng + hf(nx, ny) }); }
+    }
+  }
+  return null;
+}
+
+/** Başlangıç karesinden yürünerek ulaşılabilen tüm serbest kareler (başlangıç dahil, yürünebilirse). */
+export function reachableCells(g: WalkGrid, from: Pt): Pt[] {
+  const s = cellOf(from.x, from.y), n = g.size, seen = new Uint8Array(n * n), out: Pt[] = [], q: Pt[] = [];
+  if (!cellInGrid(g, s.x, s.y)) return out;
+  seen[(s.y - g.min) * n + (s.x - g.min)] = 1; q.push(s);
+  for (let h = 0; h < q.length; h++) {
+    const c = q[h];
+    if (!cellBlocked(g, c.x, c.y)) out.push(c);
+    for (const [dx, dy] of NEIGH) {
+      const nx = c.x + dx, ny = c.y + dy;
+      if (cellBlocked(g, nx, ny)) continue;
+      if (dx !== 0 && dy !== 0 && (cellBlocked(g, c.x + dx, c.y) || cellBlocked(g, c.x, c.y + dy))) continue;
+      const i = (ny - g.min) * n + (nx - g.min);
+      if (seen[i]) continue;
+      seen[i] = 1; q.push({ x: nx, y: ny });
+    }
+  }
+  return out;
+}
+
+/** (wx, wy) noktasına en yakın yürünebilir kare (halka halka arar). Hiç yoksa null. */
+export function nearestFreeCell(g: WalkGrid, wx: number, wy: number): Pt | null {
+  const c = cellOf(wx, wy);
+  for (let r = 0; r <= g.size; r++) {
+    let best: Pt | null = null, bd = Infinity;
+    for (let y = c.y - r; y <= c.y + r; y++) for (let x = c.x - r; x <= c.x + r; x++) {
+      if (Math.max(Math.abs(x - c.x), Math.abs(y - c.y)) !== r || cellBlocked(g, x, y)) continue;
+      const d = Math.hypot(x + 0.5 - wx, y + 0.5 - wy);
+      if (d < bd || (d === bd && best && (y < best.y || (y === best.y && x < best.x)))) { best = { x, y }; bd = d; }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+/** Yapının dört yanındaki (köşeler dahil) serbest kareler: işçinin duracağı yerler. */
+export function standCellsAround(g: WalkGrid, f: { x: number; y: number; w: number; d: number }): Pt[] {
+  const out: Pt[] = [];
+  for (let y = f.y - 1; y <= f.y + f.d; y++) for (let x = f.x - 1; x <= f.x + f.w; x++) {
+    if (x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.d) continue;
+    if (!cellBlocked(g, x, y)) out.push({ x, y });
+  }
+  return out;
+}
+
+/** Izgaranın parmak izi: yapılar değişmedikçe aynı kalır (yeniden hesaplamayı atlamak için). */
+export const walkSignature = (buildings: readonly Pick<BuildingInst, 'kind' | 'x' | 'y' | 'rot'>[], bounds: FarmBounds): string =>
+  `${bounds.min}-${bounds.max}|` + buildings.map(b => `${b.kind[0]}${b.x},${b.y},${b.rot ?? 0}`).sort().join(';');
+
+/* ───────────── Dokunma: yapı seçimi canlılardan bağımsızdır ───────────── */
+
+export interface TapResult<C> { building: BuildingInst | null; creature: C | null }
+/** Bir dokunuşun iki sonucu AYRI hesaplanır: canlıya dokunmak yapı seçmeyi/taşımayı asla engellemez. */
+export function resolveTap<C>(
+  cam: IsoCamera, buildings: readonly BuildingInst[], sx: number, sy: number,
+  heightOf: (b: BuildingInst) => number, pickCreature: (sx: number, sy: number) => C | null,
+): TapResult<C> {
+  return { building: pickBuilding(cam, buildings, sx, sy, heightOf), creature: pickCreature(sx, sy) };
+}

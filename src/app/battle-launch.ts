@@ -41,7 +41,7 @@ function viewOpts(): Omit<BattleViewOpts, 'onEnd'> {
   return { quality: s.quality, reducedMotion: s.reducedMotion, mock: SIM_IS_MOCK };
 }
 
-function launch(create: (onEnd: (r: BattleResult) => void) => Screen, target?: { id: string; power: number }): void {
+function launch(create: (onEnd: (r: BattleResult) => void) => Screen, target?: { id: string; power: number }): boolean {
   persistNow(); // savaş öncesi kayıt
   const settle = createSettlement(target);
   let view: Screen | null = null;
@@ -67,10 +67,12 @@ function launch(create: (onEnd: (r: BattleResult) => void) => Screen, target?: {
     for (let i = 0; i < 8 && shell.closeTopOverlay(); i++);
     layer = shell.fullscreen(view.el);
     view.start();
+    return true;
   } catch (err) {
     console.error(err);
     close();
     shell.toast('Savaş başlatılamadı.', 'err');
+    return false;
   }
 }
 
@@ -85,13 +87,14 @@ function startArena(botId?: string): void {
   });
 }
 
-function startRaid(opponent?: BotFarmSave): void {
-  if (!ready()) return;
-  if (!opponent) { shell.toast('Önce bir rakip seç.', 'warn'); return; }
+/** Savaş gerçekten açıldıysa true döner. */
+function startRaid(opponent?: BotFarmSave): boolean {
+  if (!ready()) return false;
+  if (!opponent) { shell.toast('Önce bir rakip seç.', 'warn'); return false; }
   const s = getSave();
   const problem = raidProblem(s);
-  if (problem) { sendToFix(problem); return; }
-  launch(onEnd => {
+  if (problem) { sendToFix(problem); return false; }
+  return launch(onEnd => {
     const setup = raidSetup(s, opponent, botFarm);
     return new RaidView(createRaidSim(setup), setup, {
       ...viewOpts(), onEnd,

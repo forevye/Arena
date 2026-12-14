@@ -6,4 +6,8 @@ import { register as clan } from '../screens/clan';
 import { register as profile } from '../screens/profile';
 import { registerBattle as registerBattleLaunch } from './battle-launch';
 
-export function registerScreens(): void { farm(); battle(); cards(); clan(); profile(); registerBattleLaunch(); }
+import { register as garden } from '../screens/garden';
+import { register as market } from '../screens/market';
+import { register as world } from '../screens/world';
+
+export function registerScreens(): void { garden(); market(); world(); farm(); battle(); cards(); clan(); profile(); registerBattleLaunch(); }

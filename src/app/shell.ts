@@ -9,15 +9,16 @@ import { fmtNum } from '../ui/format';
 import { xpForNext, chestReady, freeChestReady, dailyStatus, upgradeCheck, stored, CARDS, owns } from '../../shared/rules';
 import { CARD_MAP, B } from '../../shared/rules/data';
 
-export type TabId = 'farm' | 'battle' | 'cards' | 'clan' | 'profile';
+export type TabId = 'farm' | 'battle' | 'cards' | 'clan' | 'profile' | 'world';
 export type Unmount = () => void;
 export type ScreenMount = (root: HTMLElement) => Unmount | void;
 
 const TABS: { id: TabId; label: string; icon: IconName }[] = [
   { id: 'farm', label: 'Üs', icon: 'tab-farm' },
   { id: 'battle', label: 'Arena', icon: 'tab-battle' },
+  { id: 'world', label: 'Harita', icon: 'tab-battle' },
   { id: 'cards', label: 'Kartlar', icon: 'tab-cards' },
-  { id: 'clan', label: 'Klan', icon: 'tab-clan' },
+  { id: 'clan', label: 'Görevler', icon: 'tab-clan' },
   { id: 'profile', label: 'Profil', icon: 'tab-profile' },
 ];
 
@@ -62,7 +63,7 @@ export const shell = {
   get el() { return els; },
   get current(): TabId | null { return current; },
 
-  register(tab: TabId, mount: ScreenMount): void { screens.set(tab, mount); },
+  register(tab: TabId, mount: ScreenMount): void { screens.set(tab, mount); tabBtns.get(tab)?.classList.remove('hidden'); },
   /** Diğer modüllerin açacağı pencereler (ad → işlev). Kayıtsız ad sessizce uyarı verir. */
   registerOpener(name: string, fn: (arg?: any) => unknown): void { openers.set(name, fn); },
   open(name: string, arg?: unknown): unknown {
@@ -177,7 +178,7 @@ function refreshTop(): void {
 /** Sekme üstündeki kırmızı noktalar */
 function refreshBadges(): void {
   const s = getSave(), t = now();
-  const b: Record<TabId, boolean> = { farm: false, battle: false, cards: false, clan: false, profile: false };
+  const b: Record<TabId, boolean> = { farm: false, battle: false, cards: false, clan: false, profile: false, world: false };
   b.farm = s.farm.buildings.some(x => (x.kind === 'goldfield' || x.kind === 'lab') && x.level >= 1 && stored(x, t) >= 40);
   // Günlük/ücretsiz sandık ve görev ödülleri artık Klan > Görevler sekmesinde.
   b.clan = s.chests.some(c => !!c && chestReady(c, t)) || freeChestReady(s, t) || dailyStatus(s, t).canClaim
@@ -209,6 +210,8 @@ export function initShell(root: HTMLElement): void {
   for (const t of TABS) {
     const b = h('button', { class: 'tab', type: 'button', 'aria-label': t.label }, icon(t.icon), h('span', null, t.label));
     b.addEventListener('click', () => { sfx('tap'); haptic(8); shell.goto(t.id); });
+    // Harita ekranı (Hesap 06) gelene kadar boş sekme gösterilmez.
+    if (t.id === 'world' && !screens.has('world')) b.classList.add('hidden');
     tabBtns.set(t.id, b); tabs.appendChild(b);
   }
   const phone = h('div', { class: 'phone', id: 'phone' }, topbar, stage, tabs, g('layer', 'layer-fullscreen'), g('layer', 'layer-overlay'), g('toasts', 'toasts'));
