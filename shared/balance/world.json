@@ -1,0 +1,19 @@
+{
+  "grid": { "min": -4, "max": 5 },
+  "blockSize": 2,
+  "trophyJitter": 15,
+  "ringBots": [2, 4, 4],
+  "emptyName": "Boş Parsel",
+  "bots": [
+    { "key": "nerya",   "name": "Çırak Okçu Nerya",       "botId": "acemi",     "avatar": "veilarcher",      "power": 1, "trophies": 30 },
+    { "key": "doran",   "name": "Yeni Nöbetçi Doran",     "botId": "acemi",     "avatar": "miregoblin",      "power": 1, "trophies": 90 },
+    { "key": "orlan",   "name": "Kapı Bekçisi Orlan",     "botId": "savunmaci", "avatar": "oathknight",      "power": 2, "trophies": 150 },
+    { "key": "sevra",   "name": "Akıncı Sevra",           "botId": "hucumcu",   "avatar": "shadeassassin",   "power": 2, "trophies": 240 },
+    { "key": "brakka",  "name": "Demir Muhafız Brakka",   "botId": "savunmaci", "avatar": "dreadguard",      "power": 3, "trophies": 420 },
+    { "key": "dravo",   "name": "Kızıl Akıncı Dravo",     "botId": "hucumcu",   "avatar": "hellbrute",       "power": 3, "trophies": 520 },
+    { "key": "kaelis",  "name": "Yüzbaşı Kaelis",         "botId": "dengeli",   "avatar": "bonecaller",      "power": 3, "trophies": 640 },
+    { "key": "ysolde",  "name": "Komutan Ysolde",         "botId": "dengeli",   "avatar": "sigil_mage",      "power": 4, "trophies": 980 },
+    { "key": "veyra",   "name": "Gölge Stratejist Veyra", "botId": "usta",      "avatar": "plaguealchemist", "power": 4, "trophies": 1250 },
+    { "key": "thalgor", "name": "Kara Hükümdar Thalgor",  "botId": "usta",      "avatar": "obsidiangolem",   "power": 5, "trophies": 1800 }
+  ]
+}

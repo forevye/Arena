@@ -122,6 +122,8 @@ export interface SaveData {
   botWins: { day: string; n: number };
   settings: { sound: boolean; vibrate: boolean; quality: 'auto' | 'low' | 'medium' | 'high'; reducedMotion: boolean };
   flags: { tutorialDone: boolean; seen: Record<string, true> };
+  /** Tarım, ticaret, dünya (shared/contract/v3.ts). */
+  ext?: import('./contract/v3').ExtState;
   clan: { chat: ChatMsg[]; requestCard: string | null; requestAt: number };
 }
 

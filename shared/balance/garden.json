@@ -1,0 +1,19 @@
+{
+  "crops": {
+    "ash_wheat":     { "growMs": 60000,    "yield": 2, "seedCost": 0,   "xp": 1,  "unlockLevel": 1 },
+    "bone_pumpkin":  { "growMs": 300000,   "yield": 2, "seedCost": 10,  "xp": 4,  "unlockLevel": 2 },
+    "moon_mushroom": { "growMs": 1800000,  "yield": 2, "seedCost": 25,  "xp": 10, "unlockLevel": 3 },
+    "blood_rose":    { "growMs": 7200000,  "yield": 2, "seedCost": 60,  "xp": 22, "unlockLevel": 5 },
+    "shadow_grape":  { "growMs": 14400000, "yield": 3, "seedCost": 120, "xp": 35, "unlockLevel": 7 }
+  },
+  "growingStageAt": 0.5,
+  "siloUpgradeCosts": [150, 350, 700, 1400, 2800],
+  "fieldUnlocks": [
+    { "level": 2,  "cost": 100 },
+    { "level": 4,  "cost": 200 },
+    { "level": 6,  "cost": 400 },
+    { "level": 8,  "cost": 700 },
+    { "level": 10, "cost": 1100 },
+    { "level": 12, "cost": 1600 }
+  ]
+}

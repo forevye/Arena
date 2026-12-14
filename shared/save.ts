@@ -5,6 +5,10 @@ import { B, BUILDING_MAP, CARD_MAP, DECK_SIZE, MAX_TROOPS, isTroop } from './rul
 import { defaultFarm, canPlace, farmBounds, isProducer, levelDef } from './rules/farm';
 import { addChest, ensureQuests } from './rules/progress';
 import { armyTotal, checkDeck, sanitizeReserveToDeck, suggestReserve } from './rules/army';
+import {
+  CROP_IDS, ITEM_IDS, MAX_FIELDS, MAX_SILO_LEVEL, START_FIELDS, defaultExt, siloCapacity,
+  type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState,
+} from './contract/v3';
 
 export const SAVE_KEY = 'cc2';
 export const LEGACY_KEY = 'cc';
@@ -13,6 +17,17 @@ export const BACKUP_KEY = 'cc2.bak';
 export const LEGACY_CARD_IDS: Readonly<Record<string, string>> = {
   goat: 'dreadguard', pig: 'sigil_mage', cow: 'oathknight', chicken: 'veilarcher', zebra: 'miregoblin', sheep: 'bonecaller', duck: 'plaguealchemist', horse: 'hellbrute', fox: 'shadeassassin', bear: 'obsidiangolem',
 };
+/** save.ext temizliğinin sınırları (sözleşmedeki MAX_FIELDS / MAX_SILO_LEVEL ayrıca kullanılır). */
+export const EXT_LIMITS = {
+  jobs: 30, orders: 10, stall: 4, lastAttackAt: 200,
+  id: 32, plotId: 64, day: 12,
+  qty: siloCapacity(MAX_SILO_LEVEL), price: 1e6, gold: 1e6, xp: 1e5, nextId: 1e9, attacksToday: 1000,
+  maxTime: 8.64e15, // Date'in üst sınırı
+} as const;
+const FACTORY_IDS: readonly FactoryId[] = ['mill', 'bakery', 'cauldron'];
+const GOOD_IDS: readonly GoodId[] = ['flour', 'bread', 'potion'];
+const UNSAFE_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
+
 export type SaveStatus = 'ok' | 'legacy' | 'future' | 'corrupt';
 export class SaveBlockedError extends Error {
   constructor(readonly status: 'future' | 'corrupt') { super('Kayıt engelli: ' + status); }
@@ -85,6 +100,7 @@ export function newSave(now: number, seed: number = (now ^ 0x9e3779b9) >>> 0): S
     settings: { sound: true, vibrate: true, quality: 'auto', reducedMotion: false },
     flags: { tutorialDone: false, seen: {} },
     clan: { chat: [], requestCard: null, requestAt: 0 },
+    ext: defaultExt(seed),
   };
   for (const t of B.starterChests) addChest(save, t as ChestType, now, true);
   ensureQuests(save, now, rng);
@@ -96,6 +112,103 @@ const num = (v: unknown, d: number, min = -Infinity, max = Infinity): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d;
 const int = (v: unknown, d: number, min = -Infinity, max = Infinity): number => Math.round(num(v, d, min, max));
 const str = (v: unknown, d: string, max = 40): string => typeof v === 'string' && v.trim() ? v.slice(0, max) : d;
+
+/* ── save.ext temizliği: her alt alan tek tek doğrulanır, girdi değiştirilmez ── */
+const tm = (v: unknown): number | null => typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(EXT_LIMITS.maxTime, Math.max(0, v))) : null;
+const qty = (v: unknown, max: number = EXT_LIMITS.qty): number | null => typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(max, Math.max(0, v))) : null;
+const extId = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v.slice(0, EXT_LIMITS.id) : null;
+const pickId = <T extends string>(list: readonly T[], v: unknown): T | null => typeof v === 'string' && (list as readonly string[]).includes(v) ? v as T : null;
+
+function cleanNeed(raw: unknown): Order['need'] {
+  const need: Order['need'] = {};
+  if (!isObj(raw)) return need;
+  for (const id of ITEM_IDS) {
+    if (!Object.hasOwn(raw, id)) continue;
+    const n = qty(raw[id]);
+    if (n !== null && n > 0) need[id] = n;
+  }
+  return need;
+}
+function cleanOrder(raw: unknown): Order | null {
+  if (!isObj(raw)) return null;
+  const id = extId(raw.id), need = cleanNeed(raw.need);
+  if (id === null || Object.keys(need).length === 0) return null;
+  return { id, need, gold: qty(raw.gold, EXT_LIMITS.gold) ?? 0, xp: qty(raw.xp, EXT_LIMITS.xp) ?? 0 };
+}
+/** Kimliği geçerli, tekrarsız ve en fazla `max` kayıt bırakır. */
+function cleanList<T extends { id: string }>(raw: unknown, max: number, clean: (r: unknown) => T | null): T[] {
+  const out: T[] = [];
+  if (!Array.isArray(raw)) return out;
+  const seen = new Set<string>();
+  for (const r of raw) {
+    if (out.length >= max) break;
+    const v = clean(r);
+    if (!v || seen.has(v.id)) continue;
+    seen.add(v.id); out.push(v);
+  }
+  return out;
+}
+function cleanJob(raw: unknown): Job | null {
+  if (!isObj(raw)) return null;
+  const id = extId(raw.id), factory = pickId(FACTORY_IDS, raw.factory), output = pickId(GOOD_IDS, raw.output), readyAt = tm(raw.readyAt);
+  return id === null || factory === null || output === null || readyAt === null ? null : { id, factory, output, readyAt };
+}
+function cleanStall(raw: unknown): StallSlot | null {
+  if (!isObj(raw)) return null;
+  const item = pickId(ITEM_IDS, raw.item), n = qty(raw.qty), price = qty(raw.price, EXT_LIMITS.price), soldAt = tm(raw.soldAt);
+  return item === null || !n || !price || soldAt === null ? null : { item, qty: n, price, soldAt };
+}
+
+function cleanGarden(raw: unknown, fb: GardenState): GardenState {
+  if (!isObj(raw)) return fb;
+  const fields: GardenState['fields'] = Array.isArray(raw.fields) ? raw.fields.slice(0, MAX_FIELDS).map(f => {
+    const crop = isObj(f) ? pickId<CropId>(CROP_IDS, f.crop) : null, plantedAt = isObj(f) ? tm(f.plantedAt) : null;
+    return crop !== null && plantedAt !== null ? { crop, plantedAt } : null;
+  }) : [];
+  while (fields.length < START_FIELDS) fields.push(null); // en az başlangıç tarlaları
+  const siloLevel = int(raw.siloLevel, 0, 0, MAX_SILO_LEVEL);
+  const inventory: GardenState['inventory'] = {};
+  let room = siloCapacity(siloLevel);
+  if (isObj(raw.inventory)) for (const id of ITEM_IDS) {
+    if (!Object.hasOwn(raw.inventory, id)) continue;
+    const n = qty(raw.inventory[id], room);
+    if (n === null) continue;
+    inventory[id] = n; room -= n; // toplam depo kapasitesini aşamaz
+  }
+  return { fields, inventory, siloLevel };
+}
+function cleanTrade(raw: unknown, fb: TradeState): TradeState {
+  if (!isObj(raw)) return fb;
+  const stall: TradeState['stall'] = Array.from({ length: EXT_LIMITS.stall }, (_, i) => Array.isArray(raw.stall) ? cleanStall(raw.stall[i]) : null);
+  const co = isObj(raw.caravan) ? cleanOrder(raw.caravan.order) : null, endsAt = isObj(raw.caravan) ? tm(raw.caravan.endsAt) : null;
+  return {
+    jobs: cleanList(raw.jobs, EXT_LIMITS.jobs, cleanJob),
+    orders: cleanList(raw.orders, EXT_LIMITS.orders, cleanOrder),
+    stall,
+    caravan: co && endsAt !== null ? { order: co, endsAt } : null,
+    nextId: int(raw.nextId, fb.nextId, 1, EXT_LIMITS.nextId),
+  };
+}
+function cleanWorld(raw: unknown, fb: WorldState): WorldState {
+  if (!isObj(raw)) return fb;
+  const attacks: [string, number][] = [];
+  if (isObj(raw.lastAttackAt)) for (const [k, v] of Object.entries(raw.lastAttackAt)) {
+    const t = tm(v);
+    if (t !== null && k && k.length <= EXT_LIMITS.plotId && !UNSAFE_KEYS.includes(k)) attacks.push([k, t]);
+  }
+  // sınırı aşarsa en yeni saldırılar kalır (koruma süreleri bozulmasın)
+  attacks.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const seed = typeof raw.seed === 'number' && Number.isFinite(raw.seed) ? Math.round(raw.seed) >>> 0 : fb.seed;
+  return {
+    seed, day: str(raw.day, '', EXT_LIMITS.day), attacksToday: int(raw.attacksToday, 0, 0, EXT_LIMITS.attacksToday),
+    lastAttackAt: Object.fromEntries(attacks.slice(0, EXT_LIMITS.lastAttackAt)),
+  };
+}
+/** `raw.ext` yoksa ya da bozuksa `fb` (varsayılan ext) kullanılır; alt alanlar ayrı ayrı onarılır. Girdiyi değiştirmez. */
+export function cleanExt(raw: unknown, fb: ExtState): ExtState {
+  if (!isObj(raw)) return fb;
+  return { garden: cleanGarden(raw.garden, fb.garden), trade: cleanTrade(raw.trade, fb.trade), world: cleanWorld(raw.world, fb.world) };
+}
 
 /** Deste ve orduyu birbiriyle ve sahip olunan kartlarla uyumlu hale getirir. */
 export function repairDeckAndArmy(save: SaveData): void {
@@ -219,6 +332,7 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
     requestAt: num(raw.clan.requestAt, 0),
   };
   if (isObj(raw.legacyCards)) s.legacyCards = raw.legacyCards as SaveData['legacyCards'];
+  s.ext = cleanExt(raw.ext, defaultExt(s.createdAt >>> 0)); // ext'i olmayan eski kayıtta ensureExt ile aynı tohum
   repairDeckAndArmy(s);
   ensureQuests(s, now, mulberry32(now));
   return s;
@@ -247,6 +361,7 @@ export function migrateLegacy(raw: Record<string, unknown>, now: number): SaveDa
       s.deck = [...troops, ...spells].slice(0, DECK_SIZE);
     }
   }
+  if (s.ext) s.ext = cleanExt(raw.ext, s.ext);
   repairDeckAndArmy(s);
   return s;
 }
