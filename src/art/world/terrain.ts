@@ -65,49 +65,76 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
   face('x', darken(th.dirtDark, 0.3), 1);
   face('y', darken(th.dirtDark, 0.05), 2);
 
-  /* ── 2) Zemin kareleri: renk kovalarına toplanır, kova başına tek dolgu ── */
-  const colorOf = (par: number, inner: boolean, lvl: number): string => {
-    let c = par ? th.groundA : th.groundB;
-    if (lvl === 0) c = darken(c, 0.09); else if (lvl === 2) c = lighten(c, 0.07);
-    return inner ? c : mix(c, th.edge, 0.4);
-  };
-  const buckets = new Map<number, number[]>();
+  /* ── 2) Zemin: tek koyu taban + lekeler (satranç yok). Tüm lekeler renk kovalarında, kova başına tek dolgu ── */
+  const ellipse = (x: number, y: number, r: number, sq = 1): [number, number, number, number] => { const q = cam.project(x, y, 0); return [q.x, q.y, r * k, r * k * cam.sinElev * sq]; };
+  poly(ctx, [P[0][0], P[0][gridW], P[gridH][gridW], P[gridH][0]], th.groundA, null, 0);
+  ctx.save(); // lekeler adanın dışına taşmasın
+  ctx.beginPath(); ctx.moveTo(P[0][0].x, P[0][0].y); ctx.lineTo(P[0][gridW].x, P[0][gridW].y); ctx.lineTo(P[gridH][gridW].x, P[gridH][gridW].y); ctx.lineTo(P[gridH][0].x, P[gridH][0].y); ctx.closePath(); ctx.clip();
+  const blot = new Map<string, [number, number, number, number][]>();
+  const put = (color: string, e: [number, number, number, number]): void => { const arr = blot.get(color); if (arr) arr.push(e); else blot.set(color, [e]); };
+  const dirtLight = alpha(th.dirt, 0.5), dirtMid = alpha(mix(th.dirt, th.dirtDark, 0.5), 0.55), shade = alpha(th.groundB, 0.7), mossA = alpha(th.moss, 0.4), mossB = alpha(th.moss, 0.22);
+  // geniş, yumuşak leke alanları (2×2 karelik hücreler): zemin tek düze renk olmasın
+  for (let j = -1; j < gridH + 1; j += 2) for (let i = -1; i < gridW + 1; i += 2) {
+    const h1 = hash2(i + 101, j + 57), h2 = hash2(i + 31, j + 211), h3 = hash2(i + 77, j + 13);
+    const x = i + 1 + (h1 - 0.5) * 1.6, y = j + 1 + (h2 - 0.5) * 1.6, r = 0.9 + h3 * 0.8;
+    put(h1 < 0.4 ? shade : h1 < 0.75 ? mossB : dirtMid, ellipse(x, y, r, 0.9 + h2 * 0.2));
+  }
+  // karo başına 2–3 küçük yuvarlak leke (sabit tohum)
   for (let j = 0; j < gridH; j++) for (let i = 0; i < gridW; i++) {
-    const n = hash2(i, j), lvl = n < 0.18 ? 0 : n > 0.84 ? 2 : 1, key = (((i + j) & 1) << 3) | ((inB(i, j) ? 1 : 0) << 2) | lvl;
-    const arr = buckets.get(key); if (arr) arr.push(j * gridW + i); else buckets.set(key, [j * gridW + i]);
-  }
-  for (const [key, tiles] of buckets) {
-    ctx.beginPath();
-    for (const id of tiles) {
-      const i = id % gridW, j = (id / gridW) | 0;
-      ctx.moveTo(P[j][i].x, P[j][i].y); ctx.lineTo(P[j][i + 1].x, P[j][i + 1].y); ctx.lineTo(P[j + 1][i + 1].x, P[j + 1][i + 1].y); ctx.lineTo(P[j + 1][i].x, P[j + 1][i].y); ctx.closePath();
+    const inner = inB(i, j), cnt = 2 + (hash2(i + 5, j + 9) > 0.55 ? 1 : 0);
+    for (let n = 0; n < cnt; n++) {
+      const h1 = hash2(i * 5 + n * 3 + 1, j * 3 + n + 2), h2 = hash2(i * 2 + n + 40, j * 7 + n * 5 + 3), h3 = hash2(i + n * 11 + 70, j + n * 13 + 5);
+      const x = i + 0.12 + h1 * 0.76, y = j + 0.12 + h2 * 0.76, r = 0.16 + h3 * 0.26, pick = hash2(n + i * 9, j * 4 + 1);
+      const col = inner ? (pick < 0.34 ? shade : pick < 0.62 ? dirtMid : pick < 0.82 ? dirtLight : mossB) : (pick < 0.3 ? shade : pick < 0.8 ? mossA : dirtMid);
+      put(col, ellipse(x, y, r, 0.85 + h1 * 0.3));
     }
-    ctx.fillStyle = colorOf(key >> 3, ((key >> 2) & 1) === 1, key & 3); ctx.fill();
   }
-  // derz çizgileri (tek yol)
+  // patika: yapı alanının ortasından geçen iki kıvrımlı yol (açık leke zinciri + koyu kenar)
+  const cMid = (buildBounds.min + buildBounds.max) / 2;
+  for (let u = buildBounds.min - 1; u <= buildBounds.max + 1; u += 0.34) {
+    const wob = Math.sin(u * 0.9 + 1.3) * 0.45 + (hash2(Math.round(u * 3), 4) - 0.5) * 0.25, wob2 = Math.sin(u * 0.8 + 4) * 0.45 + (hash2(Math.round(u * 3), 9) - 0.5) * 0.25;
+    for (const [x, y, sd] of [[u, cMid + wob, 1], [cMid + wob2, u, 2]] as const) {
+      const rr = 0.34 + hash2(Math.round(u * 9), sd * 5) * 0.16;
+      put(alpha(th.dirtDark, 0.55), ellipse(x + 0.04, y + 0.05, rr * 1.25));
+      put(alpha(th.dirt, 0.62), ellipse(x, y, rr));
+    }
+  }
+  for (const [color, list] of blot) {
+    ctx.beginPath();
+    for (const [x, y, rx, ry] of list) { ctx.moveTo(x + rx, y); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); }
+    ctx.fillStyle = color; ctx.fill();
+  }
+  // karo çizgisi: neredeyse görünmez (alfa ≤ 0.08)
   ctx.beginPath();
   for (let i = 0; i <= gridW; i++) { ctx.moveTo(P[0][i].x, P[0][i].y); ctx.lineTo(P[gridH][i].x, P[gridH][i].y); }
   for (let j = 0; j <= gridH; j++) { ctx.moveTo(P[j][0].x, P[j][0].y); ctx.lineTo(P[j][gridW].x, P[j][gridW].y); }
-  ctx.strokeStyle = alpha(th.groundLine, 0.6); ctx.lineWidth = Math.max(1, k * 0.022); ctx.stroke();
+  ctx.strokeStyle = alpha(th.groundLine, 0.08); ctx.lineWidth = 1; ctx.stroke();
 
-  /* ── 3) Ayrıntılar: çatlaklar, taş kırıkları, yosun, kemik, ölü ot — hepsi toplu çizim ── */
-  const cr: [Pt, Pt][] = [], chips: Pt[][] = [], mossAt: Pt[] = [], bones: [Pt, Pt][] = [], tufts: Pt[] = [], motes: Pt[] = [];
+  /* ── 3) Ayrıntılar: çatlaklar, taş kırıkları, ot tutamları, kemik — hepsi toplu çizim ── */
+  const cr: [Pt, Pt][] = [], chips: Pt[][] = [], mossAt: Pt[] = [], bones: [Pt, Pt][] = [], tufts: Pt[] = [], motes: Pt[] = [], grass: Pt[] = [];
   for (let j = 0; j < gridH; j++) for (let i = 0; i < gridW; i++) {
     const h1 = hash2(i * 3 + 1, j * 5 + 2), h2 = hash2(i + 9, j + 3), h3 = hash2(i * 7 + 5, j * 2 + 8), inner = inB(i, j);
-    if (h1 < (inner ? 0.17 : 0.3)) {
+    if (h1 < (inner ? 0.12 : 0.22)) {
       const x0 = i + 0.15 + h2 * 0.7, y0 = j + 0.15 + h3 * 0.7, a = h1 * 40, L = 0.16 + h2 * 0.28;
       const x1 = x0 + Math.cos(a) * L, y1 = y0 + Math.sin(a) * L, x2 = x1 + Math.cos(a + 0.9) * L * 0.7, y2 = y1 + Math.sin(a + 0.9) * L * 0.7;
       const p0 = cam.project(x0, y0, 0), p1 = cam.project(x1, y1, 0), p2 = cam.project(x2, y2, 0);
       cr.push([p0, p1], [p1, p2]);
     }
-    if (h2 > 0.9) {
+    if (h2 > 0.88) {
       const cx = i + 0.2 + h3 * 0.6, cy = j + 0.2 + h1 * 0.6, s = 0.05 + h2 * 0.05;
       chips.push([cam.project(cx - s, cy, 0), cam.project(cx, cy - s, 0), cam.project(cx + s, cy + s * 0.3, 0), cam.project(cx, cy + s, 0.03)]);
     }
-    if (h3 > 0.9) mossAt.push(cam.project(i + 0.2 + h1 * 0.6, j + 0.2 + h2 * 0.6, 0));
+    if (h3 > 0.92) mossAt.push(cam.project(i + 0.2 + h1 * 0.6, j + 0.2 + h2 * 0.6, 0));
     if (!inner && h1 > 0.975) { const p = cam.project(i + 0.3 + h2 * 0.4, j + 0.3 + h3 * 0.4, 0), s = k * 0.08; bones.push([{ x: p.x - s, y: p.y - s * 0.4 }, { x: p.x + s, y: p.y + s * 0.4 }], [{ x: p.x - s * 0.7, y: p.y + s * 0.5 }, { x: p.x + s * 0.7, y: p.y - s * 0.5 }]); }
     if (h2 < (inner ? 0.1 : 0.26)) tufts.push(cam.project(i + 0.2 + hash2(j, i) * 0.6, j + 0.2 + hash2(i + 9, j + 3) * 0.6, 0));
+    if (h1 > 0.3 && h1 < (inner ? 0.42 : 0.62)) grass.push(cam.project(i + 0.15 + h3 * 0.7, j + 0.15 + h2 * 0.7, 0));
     if (h3 < 0.12) motes.push(cam.project(i + hash2(j + 4, i) , j + hash2(i + 4, j), 0));
+  }
+  // taze ot sürgünleri (açık ot ucu): zeminin "ot" okunuşunu verir
+  if (theme !== 'snow' && theme !== 'wheat') {
+    ctx.beginPath();
+    for (const q of grass) { const s = k * 0.07; ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x - s * 0.5, q.y - s * 1.5); ctx.lineTo(q.x, q.y); ctx.lineTo(q.x + s * 0.2, q.y - s * 1.9); ctx.lineTo(q.x + s, q.y); }
+    ctx.strokeStyle = alpha(lighten(th.moss, 0.12), 0.8); ctx.lineWidth = Math.max(1, k * 0.028); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
   }
   // çatlaklar (+ ışıklı katman)
   const strokeSegs = (segs: readonly (readonly [Pt, Pt])[], color: string, width: number): void => {
@@ -139,9 +166,11 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
     for (let n = 0; n < 6; n++) {
       const cx = gridW * (0.1 + hash2(n, 3) * 0.8), cy = gridH * (0.1 + hash2(n, 4) * 0.8), q = cam.project(cx, cy, 0);
       ctx.beginPath(); ctx.ellipse(q.x, q.y, k * (1.4 + hash2(n, 5)), k * (0.45 + hash2(n, 6) * 0.2), 0, 0, Math.PI * 2);
-      ctx.fillStyle = alpha(th.fog, theme === 'snow' ? 0.1 : 0.07); ctx.fill();
+      ctx.fillStyle = alpha(th.fog, theme === 'snow' ? 0.06 : 0.04); ctx.fill();
     }
   }
+
+  ctx.restore();
 
   /* ── 4) Yapı alanı çerçevesi: kesikli rün çizgisi + köşe/orta işaretleri ── */
   const { min, max } = buildBounds, c4 = [cam.project(min, min, 0), cam.project(max, min, 0), cam.project(max, max, 0), cam.project(min, max, 0)];

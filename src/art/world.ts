@@ -2,7 +2,7 @@
 import type { BuildingKind, ThemeId } from '../../shared/types';
 import { BUILDING_MAP } from '../../shared/rules/data';
 import { type IsoCamera, makeFarmCamera } from '../iso/camera';
-import { alpha, groundRect, lineWidth, shadow } from '../iso/draw';
+import { alpha, groundRect, lineWidth } from '../iso/draw';
 import { gothic } from './world/theme';
 import { type BCtx, blk, clamp01, pad } from './world/kit';
 import { drawBarracks, drawCamp, drawClanhouse, drawKeep, Z0 } from './world/structures-core';
@@ -23,6 +23,21 @@ const fin = (v: number | undefined, d: number): number => (typeof v === 'number'
 const fallback: Builder = b => { pad(b, b.x, b.y, b.w, b.d); blk(b, b.x + 0.35, b.y + 0.35, b.w - 0.7, b.d - 0.7, 0.9, b.th.stone, { z: Z0 }); };
 const BUILDERS: Partial<Record<BuildingKind, Builder>> = { barn: drawKeep, shelter: drawBarracks, camp: drawCamp, clanhouse: drawClanhouse, goldfield: drawMine, storage: drawVault, lab: drawLab, tower: drawTower, fence: drawFence, board: drawBoard };
 
+
+/** Tek ışık yönü: sol-üst. Gölge sağ-alta (ekranda) uzar; dünya ekseninde +x yönüne kayar. */
+const SHADOW_SHIFT = { x: 0.34, y: 0.06 } as const;
+const SHADOW_RGB = '20,10,25', SHADOW_A = 0.35;
+/** Bina altı yumuşak oval gölge (merkez ~%35 alfa → kenarda 0). */
+function groundShadow(ctx: CanvasRenderingContext2D, cam: IsoCamera, cx: number, cy: number, r: number): void {
+  const p = cam.project(cx, cy, 0), rx = r * cam.scale * 1.42, ry = rx * cam.sinElev;
+  ctx.save();
+  ctx.translate(p.x, p.y); ctx.scale(1, ry / Math.max(rx, 1e-6));
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  g.addColorStop(0, `rgba(${SHADOW_RGB},${SHADOW_A})`); g.addColorStop(0.65, `rgba(${SHADOW_RGB},${SHADOW_A * 0.7})`); g.addColorStop(1, `rgba(${SHADOW_RGB},0)`);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
 export function drawBuilding(ctx: CanvasRenderingContext2D, cam: IsoCamera, kind: BuildingKind, x: number, y: number, o: BuildingDrawOpts): void {
   const def = BUILDING_MAP[kind];
   const w = o.rot === 1 ? def.d : def.w, d = o.rot === 1 ? def.w : def.d;
@@ -35,7 +50,7 @@ export function drawBuilding(ctx: CanvasRenderingContext2D, cam: IsoCamera, kind
     groundRect(ctx, cam, x - 0.12, y - 0.12, w + 0.24, d + 0.24, alpha('#FFE27A', 0.28 + pulse * 0.2), '#FFF3C4', Math.max(2, lineWidth(cam, 1.4)));
   }
   const building = o.state === 'constructing' || (o.level ?? 0) < 1;
-  if (kind !== 'fence') shadow(ctx, cam, x + w / 2 + 0.2, y + d / 2 + 0.2, w * 0.62, d * 0.62);
+  if (kind !== 'fence') groundShadow(ctx, cam, x + w / 2 + SHADOW_SHIFT.x, y + d / 2 + SHADOW_SHIFT.y, (w + d) * 0.3);
   const hit = clamp01(fin(o.hit, 0));
   if (hit) hitUnder(b, hit);
   if (building) drawConstruction(b, clamp01(fin(o.progress, 0)));
