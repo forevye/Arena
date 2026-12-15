@@ -1,4 +1,4 @@
-// SAHİBİ: HESAP 07. Bahçe sanatı: 5 bitki × 3 aşama (`drawCrop`) ve 8 eşya ikonu (`itemIconUrl`). İmzalar SABİTTİR. (cx, cy) = taban orta noktası.
+// SAHİBİ: HESAP 07. Bahçe sanatı: 5 bitki × 3 aşama (`drawCrop`) ve 14 eşya ikonu (`itemIconUrl`). İmzalar SABİTTİR. (cx, cy) = taban orta noktası.
 import type { CropId, ItemId } from '../../../shared/contract/v3';
 import { paintCrop } from './crops';
 import { ICON_SIZE, paintItemIcon } from './items';

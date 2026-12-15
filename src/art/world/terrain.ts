@@ -4,7 +4,8 @@ import type { ThemeId } from '../../../shared/types';
 import { hashStr, mulberry32 } from '../../../shared/rng';
 import type { IsoCamera, Pt } from '../../iso/camera';
 import { alpha, darken, lighten, lineWidth, mix, poly } from '../../iso/draw';
-import { gothic, INK_G } from './theme';
+import { worldTheme, INK_G } from './theme';
+import type { FarmSeason, WorldStyle } from '../../../shared/contract/v3';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -17,8 +18,8 @@ const hash2 = (i: number, j: number): number => {
 /** Temaya özgü parlayan çatlak/kor rengi (null: yalnız koyu çatlak). */
 const GLOW: Record<ThemeId, string | null> = { meadow: null, wheat: '#FF7A2A', forest: '#6AF0A8', snow: '#7AE4FF', kingdom: '#FF3D5A' };
 
-export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: number, gridH: number, t: number, buildBounds: { min: number; max: number } = { min: 2, max: 14 }): void {
-  const th = gothic(theme), k = cam.scale, lw = Math.max(1.2, lineWidth(cam, 1.1)), depth = 0.7, glow = GLOW[theme];
+export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: number, gridH: number, t: number, buildBounds: { min: number; max: number } = { min: 2, max: 14 }, style: WorldStyle = 'gothic', season: FarmSeason = 'spring'): void {
+  const living = style === 'living', th = worldTheme(theme, style, season), k = cam.scale, lw = Math.max(1.2, lineWidth(cam, 1.1)), depth = living ? 0.28 : 0.7, glow = living ? null : GLOW[theme];
   const pulse = 0.55 + Math.sin(t * 2) * 0.2;
   const P: Pt[][] = [];
   for (let j = 0; j <= gridH; j++) { const row: Pt[] = []; for (let i = 0; i <= gridW; i++) row.push(cam.project(i, j, 0)); P.push(row); }
@@ -125,7 +126,7 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
       chips.push([cam.project(cx - s, cy, 0), cam.project(cx, cy - s, 0), cam.project(cx + s, cy + s * 0.3, 0), cam.project(cx, cy + s, 0.03)]);
     }
     if (h3 > 0.92) mossAt.push(cam.project(i + 0.2 + h1 * 0.6, j + 0.2 + h2 * 0.6, 0));
-    if (!inner && h1 > 0.975) { const p = cam.project(i + 0.3 + h2 * 0.4, j + 0.3 + h3 * 0.4, 0), s = k * 0.08; bones.push([{ x: p.x - s, y: p.y - s * 0.4 }, { x: p.x + s, y: p.y + s * 0.4 }], [{ x: p.x - s * 0.7, y: p.y + s * 0.5 }, { x: p.x + s * 0.7, y: p.y - s * 0.5 }]); }
+    if (!living && !inner && h1 > 0.975) { const p = cam.project(i + 0.3 + h2 * 0.4, j + 0.3 + h3 * 0.4, 0), s = k * 0.08; bones.push([{ x: p.x - s, y: p.y - s * 0.4 }, { x: p.x + s, y: p.y + s * 0.4 }], [{ x: p.x - s * 0.7, y: p.y + s * 0.5 }, { x: p.x + s * 0.7, y: p.y - s * 0.5 }]); }
     if (h2 < (inner ? 0.1 : 0.26)) tufts.push(cam.project(i + 0.2 + hash2(j, i) * 0.6, j + 0.2 + hash2(i + 9, j + 3) * 0.6, 0));
     if (h1 > 0.3 && h1 < (inner ? 0.42 : 0.62)) grass.push(cam.project(i + 0.15 + h3 * 0.7, j + 0.15 + h2 * 0.7, 0));
     if (h3 < 0.12) motes.push(cam.project(i + hash2(j + 4, i) , j + hash2(i + 4, j), 0));
@@ -142,27 +143,27 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
   };
   if (glow) strokeSegs(cr, alpha(glow, 0.22 + pulse * 0.16), Math.max(3, k * 0.1));
-  strokeSegs(cr, alpha(glow ?? th.groundCrack, glow ? 0.9 : 0.85), Math.max(1, k * 0.03));
+  if (!living) strokeSegs(cr, alpha(glow ?? th.groundCrack, glow ? 0.9 : 0.85), Math.max(1, k * 0.03));
   if (glow) { /* ince koyu çekirdek */ strokeSegs(cr, alpha(th.groundCrack, 0.55), Math.max(0.8, k * 0.012)); }
   // taş kırıkları
   ctx.beginPath(); for (const q of chips) { ctx.moveTo(q[0].x, q[0].y); for (let n = 1; n < q.length; n++) ctx.lineTo(q[n].x, q[n].y); ctx.closePath(); }
-  ctx.fillStyle = mix(th.groundLine, th.stoneDark, 0.5); ctx.fill(); ctx.strokeStyle = alpha(INK_G, 0.7); ctx.lineWidth = Math.max(1, k * 0.02); ctx.stroke();
+  ctx.fillStyle = mix(th.groundLine, th.stoneDark, living ? 0.12 : 0.5); ctx.fill(); ctx.strokeStyle = alpha(INK_G, living ? 0.18 : 0.7); ctx.lineWidth = Math.max(1, k * (living ? 0.008 : 0.02)); ctx.stroke();
   // yosun / likenler
   ctx.beginPath(); for (const p of mossAt) { ctx.moveTo(p.x + k * 0.12, p.y); ctx.ellipse(p.x, p.y, k * 0.12, k * 0.06, 0, 0, Math.PI * 2); }
   ctx.fillStyle = alpha(th.moss, 0.42); ctx.fill();
   // kemikler
-  if (bones.length) strokeSegs(bones, alpha(th.bone, 0.75), Math.max(1.2, k * 0.025));
+  if (!living && bones.length) strokeSegs(bones, alpha(th.bone, 0.75), Math.max(1.2, k * 0.025));
   // ölü ot tutamları
   ctx.beginPath();
   for (const q of tufts) { const s = k * 0.1; ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x - s * 0.3, q.y - s * 1.3); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x + s * 0.1, q.y - s * 1.6); ctx.moveTo(q.x + s, q.y); ctx.lineTo(q.x + s * 0.5, q.y - s * 1.1); }
-  ctx.strokeStyle = alpha(theme === 'snow' ? th.dirtDark : th.groundLine, 0.9); ctx.lineWidth = Math.max(1, k * 0.032); ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
+  ctx.strokeStyle = alpha(living ? th.moss : theme === 'snow' ? th.dirtDark : th.groundLine, living ? 0.3 : 0.9); ctx.lineWidth = Math.max(1, k * 0.032); ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
   // tema parçacıkları: don kıvılcımı / zehirli spor / kül / kor
   ctx.beginPath();
   const mc = theme === 'snow' ? '#FFFFFF' : glow ?? th.moss;
   for (const p of motes) { const r = Math.max(1, k * (theme === 'snow' ? 0.025 : 0.02)); ctx.moveTo(p.x + r, p.y); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); }
   ctx.fillStyle = alpha(mc, theme === 'meadow' ? 0.35 : 0.75); ctx.fill();
   // sis dalgaları (yalnız kül dışı)
-  if (theme !== 'wheat') {
+  if (!living && theme !== 'wheat') {
     for (let n = 0; n < 6; n++) {
       const cx = gridW * (0.1 + hash2(n, 3) * 0.8), cy = gridH * (0.1 + hash2(n, 4) * 0.8), q = cam.project(cx, cy, 0);
       ctx.beginPath(); ctx.ellipse(q.x, q.y, k * (1.4 + hash2(n, 5)), k * (0.45 + hash2(n, 6) * 0.2), 0, 0, Math.PI * 2);
@@ -177,16 +178,16 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
   ctx.save();
   ctx.setLineDash([k * 0.16, k * 0.12]); ctx.lineDashOffset = -t * k * 0.2;
   ctx.beginPath(); ctx.moveTo(c4[0].x, c4[0].y); for (let n = 1; n < 4; n++) ctx.lineTo(c4[n].x, c4[n].y); ctx.closePath();
-  ctx.strokeStyle = alpha(th.accent, 0.5); ctx.lineWidth = Math.max(1.4, k * 0.035); ctx.stroke();
+  ctx.strokeStyle = alpha(th.accent, living ? 0.16 : 0.5); ctx.lineWidth = Math.max(1.4, k * (living ? 0.02 : 0.035)); ctx.stroke();
   ctx.restore();
   ctx.beginPath();
   const mid = (a: number, b: number): [number, number] => [a, b];
   const marks: [number, number][] = [mid(min, min), mid(max, min), mid(max, max), mid(min, max), mid((min + max) / 2, min), mid(max, (min + max) / 2), mid((min + max) / 2, max), mid(min, (min + max) / 2)];
   for (const [mx, my] of marks) { const q = cam.project(mx, my, 0), r = k * 0.11; ctx.moveTo(q.x, q.y - r); ctx.lineTo(q.x + r * 1.3, q.y); ctx.lineTo(q.x, q.y + r); ctx.lineTo(q.x - r * 1.3, q.y); ctx.closePath(); }
-  ctx.fillStyle = alpha(th.accent, 0.55); ctx.fill(); ctx.strokeStyle = alpha(INK_G, 0.8); ctx.lineWidth = Math.max(1, k * 0.02); ctx.stroke();
+  ctx.fillStyle = alpha(th.accent, living ? 0.12 : 0.55); ctx.fill(); ctx.strokeStyle = alpha(INK_G, living ? 0.12 : 0.8); ctx.lineWidth = Math.max(1, k * (living ? 0.008 : 0.02)); ctx.stroke();
 
   /* ── 5) Dış kenar çizgisi ── */
-  poly(ctx, [P[0][0], P[0][gridW], P[gridH][gridW], P[gridH][0]], null, INK_G, lw);
+  poly(ctx, [P[0][0], P[0][gridW], P[gridH][gridW], P[gridH][0]], null, living ? alpha(th.edge, 0.55) : INK_G, living ? Math.max(1, lw * 0.55) : lw);
 }
 
 /* ───────────────────────────────────── Arka plan ───────────────────────────────────── */
@@ -216,8 +217,38 @@ function spire(ctx: Ctx, x: number, y: number, h: number, win: string | null, rn
   }
 }
 
-export function drawWorldBackdrop(ctx: Ctx, w: number, h: number, theme: ThemeId): void {
-  const th = gothic(theme), rnd = mulberry32(hashStr('bg:' + theme)), m = Math.min(w, h);
+export function drawWorldBackdrop(ctx: Ctx, w: number, h: number, theme: ThemeId, style: WorldStyle = 'gothic', season: FarmSeason = 'spring'): void {
+  const living = style === 'living', th = worldTheme(theme, style, season), rnd = mulberry32(hashStr('bg:' + theme + ':' + season + ':' + style)), m = Math.min(w, h);
+  if (living) {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, th.skyTop); sky.addColorStop(0.68, th.skyBottom); sky.addColorStop(1, mix(th.skyBottom, th.groundA, 0.35));
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+    // Güneş ve yumuşak bulutlar: gündüz çiftlik atmosferi.
+    const sx = w * 0.78, sy = h * 0.17, sr = m * 0.055;
+    const sun = ctx.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * 3.2);
+    sun.addColorStop(0, alpha('#FFF4B5', 0.72)); sun.addColorStop(1, alpha('#FFF4B5', 0));
+    ctx.fillStyle = sun; ctx.fillRect(sx - sr * 3.2, sy - sr * 3.2, sr * 6.4, sr * 6.4);
+    ctx.fillStyle = '#FFF2B3'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 5; i++) {
+      const x = w * (0.08 + i * 0.2), y = h * (0.16 + (i % 2) * 0.1), r = m * (0.018 + (i % 3) * 0.004);
+      ctx.fillStyle = alpha('#FFFFFF', 0.58); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.arc(x + r * 1.05, y - r * 0.35, r * 0.8, 0, Math.PI * 2); ctx.arc(x + r * 1.9, y, r * 0.95, 0, Math.PI * 2); ctx.fill();
+    }
+    // Uzak tepeler ve mevsime göre ağaç çizgisi.
+    for (let layer = 0; layer < 3; layer++) {
+      const y0 = h * (0.58 + layer * 0.105), color = mix(th.edge, th.groundA, 0.5 + layer * 0.13);
+      ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(0, y0);
+      for (let x = 0; x <= w + 20; x += 20) ctx.lineTo(x, y0 + Math.sin(x * 0.008 + layer * 1.7) * (m * 0.025) + Math.sin(x * 0.019) * (m * 0.012));
+      ctx.lineTo(w, h); ctx.closePath(); ctx.fillStyle = alpha(color, 0.22 + layer * 0.12); ctx.fill();
+    }
+    if (season === 'winter') {
+      ctx.fillStyle = alpha('#FFFFFF', 0.7);
+      for (let i = 0; i < 55; i++) { const x = rnd() * w, y = rnd() * h * 0.72, r = 0.8 + rnd() * 2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+    } else if (season === 'spring') {
+      ctx.fillStyle = alpha('#FFFFFF', 0.48);
+      for (let i = 0; i < 24; i++) { const x = rnd() * w, y = rnd() * h * 0.6, r = 1 + rnd() * 1.5; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+    }
+    return;
+  }
   // gökyüzü + sis gradyanı
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, th.skyTop); g.addColorStop(0.55, mix(th.skyTop, th.skyBottom, 0.7)); g.addColorStop(1, mix(th.skyBottom, th.edgeDark, 0.35));

@@ -1,5 +1,5 @@
-// 8 eşya ikonu (HESAP 07): 64×64, ortada, tek ışık yönü (sol-üst), kalın INK çizgi, yer gölgesi, her biri FARKLI silüet.
-// Hasat ürünleri (5) + un torbası + ekmek + iksir şişesi. Bitki ikonları, tarladaki hasat aşamasının sadeleşmiş hâlidir.
+// 14 eşya ikonu (HESAP 07): 64×64, ortada, tek ışık yönü (sol-üst), kalın INK çizgi, yer gölgesi, her biri FARKLI silüet.
+// Hasat ürünleri (5) + un torbası + ekmek + iksir + yem + peynir + hayvan ürünleri. Bitki ikonları, tarladaki hasat aşamasının sadeleşmiş hâlidir.
 import { ITEM_IDS, type ItemId } from '../../../shared/contract/v3';
 import { C, INK, INK_THIN, type Ctx, ellipsePath, groundShadow, leaf, sparkle, stem, toned } from './kit';
 
@@ -117,8 +117,109 @@ const potion: Icon = ctx => {
   ctx.fillStyle = C.violetLight; for (const [x, y, r] of [[38, 44, 2.4], [32, 50, 1.8], [44, 38, 1.5]] as const) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 };
 
+
+const feed: Icon = ctx => {
+  // Kısa, geniş yem çuvalı: bağlanmış üst ağız ve öne bakan tahıl damgası.
+  const bag = (): void => { ctx.beginPath(); ctx.moveTo(19, 18); ctx.lineTo(45, 18); ctx.lineTo(42, 27); ctx.quadraticCurveTo(57, 42, 49, 56); ctx.lineTo(15, 56); ctx.quadraticCurveTo(7, 42, 22, 27); ctx.closePath(); };
+  toned(ctx, bag, 32, 40, 22, ['#C99B57', '#987044', '#68482D'], LW);
+  ctx.beginPath(); ctx.moveTo(20, 18); ctx.quadraticCurveTo(32, 24, 44, 18); ctx.strokeStyle = INK; ctx.lineWidth = 2.2; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(24, 12); ctx.lineTo(40, 12); ctx.lineTo(44, 18); ctx.lineTo(20, 18); ctx.closePath();
+  toned(ctx, () => { ctx.beginPath(); ctx.ellipse(32, 15, 12, 4.5, 0, 0, Math.PI * 2); }, 32, 15, 5, C.wheat, 1.6);
+  ctx.strokeStyle = C.wheat[2]; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(32, 49); ctx.lineTo(32, 31); ctx.moveTo(32, 37); ctx.lineTo(25, 32); ctx.moveTo(32, 41); ctx.lineTo(39, 35); ctx.stroke();
+  ctx.fillStyle = C.wheat[1]; for (const [x,y] of [[25,32],[39,35],[32,31]] as const) { ctx.beginPath(); ctx.ellipse(x,y,3.5,2.1,-0.5,0,Math.PI*2); ctx.fill(); ctx.stroke(); }
+};
+
+const cheese: Icon = ctx => {
+  // Peynir dilimi: üçgen kama, kalın kabuk ve farklı boyutlu delikler.
+  const wedge = (): void => { ctx.beginPath(); ctx.moveTo(8, 43); ctx.lineTo(47, 15); ctx.quadraticCurveTo(55, 13, 56, 23); ctx.lineTo(55, 51); ctx.quadraticCurveTo(34, 60, 8, 49); ctx.closePath(); };
+  toned(ctx, wedge, 33, 38, 25, ['#FFE38A', '#EABF50', '#B77A2D'], LW);
+  ctx.beginPath(); ctx.moveTo(8,43); ctx.quadraticCurveTo(31,50,55,51); ctx.strokeStyle='#9B652C'; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle='#FFF1B0'; ctx.strokeStyle=INK_THIN; ctx.lineWidth=1.2;
+  for (const [x,y,r] of [[28,31,3.4],[43,27,4.2],[23,43,2.6],[43,43,2.4]] as const) { ctx.beginPath(); ctx.ellipse(x,y,r,r*0.82,-0.2,0,Math.PI*2); ctx.fill(); ctx.stroke(); }
+};
+
+const egg: Icon = ctx => {
+  // Hasır yuvada üç yumurta; dik oval silüet.
+  for (const [x,y,rx,ry,rot] of [[22,31,8,13,-0.22],[39,29,8,13,0.18],[31,40,7,11,0] ] as const) {
+    toned(ctx, () => { ctx.beginPath(); ctx.ellipse(x,y,rx,ry,rot,0,Math.PI*2); }, x, y, ry, ['#FFF8E8','#E9DEC7','#A99A80'], 1.8);
+  }
+  ctx.beginPath(); ctx.moveTo(10,48); ctx.quadraticCurveTo(32,60,54,48); ctx.strokeStyle=C.wood[2]; ctx.lineWidth=3; ctx.stroke();
+  for (let i=0;i<5;i++) { ctx.beginPath(); ctx.moveTo(13+i*8,49); ctx.quadraticCurveTo(18+i*7,42,23+i*7,49); ctx.strokeStyle=C.wood[1]; ctx.lineWidth=1.5; ctx.stroke(); }
+};
+
+const milk: Icon = ctx => {
+  // Süt şişesi: dar boyun, omuz ve geniş gövde.
+  const bottle = (): void => { ctx.beginPath(); ctx.moveTo(26,8); ctx.lineTo(38,8); ctx.lineTo(38,21); ctx.lineTo(46,29); ctx.lineTo(49,55); ctx.quadraticCurveTo(32,61,15,55); ctx.lineTo(18,29); ctx.lineTo(26,21); ctx.closePath(); };
+  toned(ctx, bottle, 32, 38, 26, ['#F4F6F4','#BFD8E8','#7697B0'], LW);
+  ctx.beginPath(); ctx.moveTo(18,39); ctx.quadraticCurveTo(32,44,48,39); ctx.strokeStyle='#E8F5FF'; ctx.lineWidth=5; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(26,8); ctx.lineTo(38,8); ctx.lineTo(38,21); ctx.lineTo(26,21); ctx.closePath();
+  toned(ctx, () => { ctx.beginPath(); ctx.roundRect(26, 7, 12, 14, 2); }, 32, 14, 6, [C.wood[0],C.wood[1],C.wood[2]], 1.8);
+  ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(23,32); ctx.lineTo(22,49); ctx.stroke();
+};
+
+const wool: Icon = ctx => {
+  // Yün yumağı: yuvarlak, kesişen ip kıvrımları.
+  toned(ctx, () => { ctx.beginPath(); ctx.arc(32,34,23,0,Math.PI*2); }, 32,34,23, ['#F4E7D8','#D1B9A7','#927C71'], LW);
+  ctx.save(); ctx.beginPath(); ctx.arc(32,34,21,0,Math.PI*2); ctx.clip();
+  ctx.strokeStyle='#FFF5E9'; ctx.lineWidth=4; ctx.lineCap='round';
+  for (const [x,y,r] of [[20,27,13],[37,25,12],[28,43,13],[43,40,10]] as const) { ctx.beginPath(); ctx.arc(x,y,r,deg(25),deg(300)); ctx.stroke(); }
+  ctx.strokeStyle='#9D8579'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.arc(32,34,8,deg(20),deg(320)); ctx.stroke();
+  ctx.restore();
+};
+
+const honey: Icon = ctx => {
+  // Bal kavanozu: geniş cam gövde, altın bal seviyesi ve petek etiketi.
+  const jar = (): void => { ctx.beginPath(); ctx.moveTo(20,17); ctx.lineTo(44,17); ctx.lineTo(47,26); ctx.lineTo(51,31); ctx.lineTo(49,55); ctx.quadraticCurveTo(32,61,15,55); ctx.lineTo(13,31); ctx.lineTo(17,26); ctx.closePath(); };
+  toned(ctx, jar,32,39,23,['#F8E7B5','#D59A32','#93601F'],LW);
+  ctx.save(); jar(); ctx.clip(); ctx.fillStyle='#E9A82F'; ctx.fillRect(10,39,45,22); ctx.restore();
+  ctx.beginPath(); ctx.moveTo(17,15); ctx.lineTo(47,15); ctx.lineTo(45,23); ctx.lineTo(19,23); ctx.closePath();
+  toned(ctx, () => { ctx.beginPath(); ctx.roundRect(18, 13, 28, 10, 2); },32,19,7,[C.wood[0],C.wood[1],C.wood[2]],2);
+  ctx.fillStyle='#FFE18A'; ctx.strokeStyle=INK_THIN; ctx.lineWidth=1.2;
+  for (const [x,y] of [[26,36],[35,33],[35,42],[26,45]] as const) { ctx.beginPath(); ctx.moveTo(x,y-4); ctx.lineTo(x+4,y-2); ctx.lineTo(x+4,y+2); ctx.lineTo(x,y+4); ctx.lineTo(x-4,y+2); ctx.lineTo(x-4,y-2); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  sparkle(ctx, 49, 10, 3.2, C.goldLight);
+};
+
+function natureIcon(color: string, highlight: string, shape: 'fruit' | 'bottle' | 'flower' | 'fish' | 'sachet'): Icon {
+  return ctx => {
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.fillStyle = 'rgba(30,22,16,.14)'; ctx.beginPath(); ctx.ellipse(32, 57, 22, 4, 0, 0, Math.PI * 2); ctx.fill();
+    if (shape === 'fruit') {
+      ctx.fillStyle = color; ctx.strokeStyle = INK_THIN; ctx.lineWidth = 2.1; ctx.beginPath(); ctx.ellipse(31, 36, 17, 19, -.28, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = highlight; ctx.beginPath(); ctx.ellipse(25, 29, 4.5, 8, -.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#547A3A'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(32, 19); ctx.quadraticCurveTo(30, 12, 35, 9); ctx.stroke();
+      ctx.fillStyle = '#65A94B'; ctx.beginPath(); ctx.ellipse(40, 15, 8, 4, -.45, 0, Math.PI * 2); ctx.fill();
+    } else if (shape === 'bottle') {
+      ctx.fillStyle = color; ctx.strokeStyle = INK_THIN; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(17, 22, 30, 34, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#E8F4F0'; ctx.fillRect(25, 13, 14, 10); ctx.fillStyle = '#B37B43'; ctx.fillRect(24, 10, 16, 5);
+      ctx.fillStyle = highlight; ctx.beginPath(); ctx.roundRect(20, 36, 24, 12, 3); ctx.fill();
+      ctx.fillStyle = '#FFF9DC'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('✿', 32, 45);
+    } else if (shape === 'flower') {
+      ctx.fillStyle = '#4E9D4C'; ctx.fillRect(30, 32, 4, 22);
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(32 + Math.cos(a) * 9, 26 + Math.sin(a) * 9, 7, 5, a, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = '#F5C94B'; ctx.beginPath(); ctx.arc(32, 26, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#3F8C48'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(32, 47); ctx.quadraticCurveTo(20, 42, 18, 49); ctx.stroke();
+    } else if (shape === 'fish') {
+      ctx.fillStyle = color; ctx.strokeStyle = INK_THIN; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(31, 34, 19, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(47, 34); ctx.lineTo(60, 24); ctx.lineTo(60, 44); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = highlight; ctx.beginPath(); ctx.arc(23, 30, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#342A26'; ctx.beginPath(); ctx.arc(38, 31, 2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = color; ctx.strokeStyle = INK_THIN; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(15, 20, 34, 35, 7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = highlight; ctx.lineWidth = 3; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(21 + i * 7, 26); ctx.lineTo(21 + i * 7, 49); ctx.stroke(); }
+      ctx.fillStyle = '#E8DDF5'; ctx.beginPath(); ctx.arc(32, 36, 7, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  };
+}
+const natureIcons: Record<Extract<ItemId, 'cherry' | 'apple' | 'peach' | 'pear' | 'orange' | 'plum' | 'lavender' | 'fruit_juice' | 'fruit_jam' | 'lavender_sachet' | 'fresh_fish'>, Icon> = {
+  cherry: natureIcon('#D93F63', '#FFB2C0', 'fruit'), apple: natureIcon('#E04A45', '#FFD18D', 'fruit'), peach: natureIcon('#F29C79', '#FFD4AE', 'fruit'),
+  pear: natureIcon('#B6C95B', '#E8EFA4', 'fruit'), orange: natureIcon('#F39A35', '#FFD27A', 'fruit'), plum: natureIcon('#7862A9', '#C9B3E8', 'fruit'),
+  lavender: natureIcon('#9878C8', '#D6C4F0', 'flower'), fruit_juice: natureIcon('#E8A64D', '#FFE8A9', 'bottle'), fruit_jam: natureIcon('#C65A58', '#FFD09A', 'bottle'),
+  lavender_sachet: natureIcon('#8E6EB9', '#D9C8EE', 'sachet'), fresh_fish: natureIcon('#5FAFC8', '#C5F1F6', 'fish'),
+};
 const ICONS: Record<ItemId, Icon> = {
   ash_wheat: ashWheat, bone_pumpkin: bonePumpkin, moon_mushroom: moonMushroom, blood_rose: bloodRose, shadow_grape: shadowGrape, flour, bread, potion,
+  feed, cheese, egg, milk, wool, honey, ...natureIcons,
 };
 export const ICON_IDS: readonly ItemId[] = ITEM_IDS;
 

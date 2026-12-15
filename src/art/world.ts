@@ -3,7 +3,7 @@ import type { BuildingKind, ThemeId } from '../../shared/types';
 import { BUILDING_MAP } from '../../shared/rules/data';
 import { type IsoCamera, makeFarmCamera } from '../iso/camera';
 import { alpha, groundRect, lineWidth } from '../iso/draw';
-import { gothic } from './world/theme';
+import { worldTheme } from './world/theme';
 import { type BCtx, blk, clamp01, pad } from './world/kit';
 import { drawBarracks, drawCamp, drawClanhouse, drawKeep, Z0 } from './world/structures-core';
 import { drawLab, drawMine, drawVault } from './world/structures-eco';
@@ -41,7 +41,7 @@ function groundShadow(ctx: CanvasRenderingContext2D, cam: IsoCamera, cx: number,
 export function drawBuilding(ctx: CanvasRenderingContext2D, cam: IsoCamera, kind: BuildingKind, x: number, y: number, o: BuildingDrawOpts): void {
   const def = BUILDING_MAP[kind];
   const w = o.rot === 1 ? def.d : def.w, d = o.rot === 1 ? def.w : def.d;
-  const th = gothic(o.theme), t = fin(o.t, 0);
+  const th = worldTheme(o.theme, o.style, o.season), t = fin(o.t, 0);
   const lv = Math.max(1, Math.min(def.maxLevel, Math.floor(o.level) || 1));
   const hp = clamp01(fin(o.hp01, 1));
   const b: BCtx = { ctx, cam, th, t, kind, x, y, w, d, lv, o, dmg: 1 - hp, fill: clamp01(fin(o.fill, 0.5)), seed: ((Math.imul(x + 3, 73856093) ^ Math.imul(y + 5, 19349663)) >>> 0) };

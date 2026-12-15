@@ -2,6 +2,7 @@
 import type { BattleResult, Rewards, SaveData } from '../../shared/types';
 import { B } from '../../shared/rules/data';
 import { applyBattleResult, raidLoot } from '../../shared/rules/progress';
+import { eventProgress } from '../../shared/progression';
 import type { Rng } from '../../shared/rng';
 
 export interface Settled { result: BattleResult; rewards: Rewards }
@@ -21,6 +22,7 @@ export function createSettlement(target?: { id: string; power: number }): Settle
     // Tekrar saldırı cezası, yeni bekleme süresi yazılmadan ÖNCE hesaplanır.
     if (raid) r.loot = raidLoot(save, raid, r.destruction, now);
     done = { result: r, rewards: applyBattleResult(save, r, rng, now) };
+    if (r.outcome === 'win' && r.mode === 'raid') eventProgress(save, 'wins', 1, now);
     if (raid) save.raid.cooldowns[raid.id] = now + B.raid.botCooldownSec * 1000;
     return done;
   };

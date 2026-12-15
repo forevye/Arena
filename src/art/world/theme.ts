@@ -1,6 +1,8 @@
 // Gotik bölge paletleri. Mevcut `ThemeId` kimlikleri (meadow/wheat/forest/snow/kingdom) korunur; her biri bir Gotik bölgeye eşlenir.
 // `src/art/palette.ts` içindeki THEMES başka modüllerce (arena) kullanıldığı için DEĞİŞTİRİLMEZ; dünya çizimi bu paletleri kullanır.
 import type { BuildingKind, ThemeId } from '../../../shared/types';
+import type { FarmSeason, WorldStyle } from '../../../shared/contract/v3';
+import { THEMES, mix } from '../palette';
 
 export interface GothicTheme {
   id: ThemeId;
@@ -103,3 +105,34 @@ export const GOTHIC_BUILDING_NAMES: Readonly<Record<BuildingKind, string>> = {
   barn: 'Lanetli Kale', shelter: 'Birlik Kışlası', camp: 'Savaş Kampı', goldfield: 'Altın Madeni', storage: 'Hazine Mahzeni',
   lab: 'Rün Laboratuvarı', tower: 'Gözetleme Kulesi', fence: 'Savunma Duvarı', board: 'Görev Dikilitaşı', clanhouse: 'Karanlık Klan Salonu',
 };
+
+
+/** İki dünya modu: mevcut karanlık palet korunur; Yaşayan Dünya parlak çiftlik paletini mevsime göre dönüştürür. */
+export function worldTheme(id: ThemeId | undefined, style: WorldStyle = 'gothic', season: FarmSeason = 'spring'): GothicTheme {
+  const base = gothic(id);
+  if (style !== 'living') return base;
+  const p = THEMES[id ?? 'meadow'];
+  const autumn = season === 'autumn', winter = season === 'winter', summer = season === 'summer';
+  const leaf = winter ? '#477D55' : autumn ? '#D58A35' : summer ? mix(p.leaf, '#8ED34D', 0.28) : p.leaf;
+  const leafDark = winter ? '#28563D' : autumn ? '#9B5D2B' : p.leafDark;
+  const flowers = winter ? '#CDE9F7' : autumn ? '#F39B45' : summer ? '#FFE36B' : '#F48EB8';
+  return {
+    ...base,
+    name: ({ meadow: 'Yeşil Vadi', wheat: 'Altın Çayırlar', forest: 'Canlı Orman', snow: 'Karlı Yayla', kingdom: 'Renkli Krallık' } as Record<ThemeId, string>)[id ?? 'meadow'],
+    groundA: winter ? '#EAF4F5' : autumn ? '#AFC56D' : p.grassA,
+    groundB: winter ? '#D5E8EB' : autumn ? '#9BAF58' : p.grassB,
+    groundLine: winter ? '#C4D9DF' : autumn ? '#829A4A' : p.grassLine,
+    groundCrack: winter ? '#C7DDE7' : p.dirtDark,
+    moss: winter ? '#91B99A' : p.edge,
+    dirt: p.dirt, dirtDark: p.dirtDark, edge: p.edge, edgeDark: p.grassLine,
+    pool: winter ? '#8CCDE8' : p.water, poolDeep: p.waterDeep, poolGlow: '#B9F3FF', foam: p.foam,
+    leaf, leafDark, trunk: p.trunk, trunkDark: mix(p.trunk, '#4D3527', 0.45),
+    flowerA: flowers, flowerB: winter ? '#FFFFFF' : autumn ? '#FFD36B' : '#FFE36A',
+    stone: p.stone, stoneLight: mix(p.stone, '#FFFFFF', 0.35), stoneDark: p.stoneDark, obsidian: '#665B58',
+    roof: '#D75A50', roofAlt: '#5A9AC4', wood: p.wood, woodDark: p.woodDark, iron: '#687D86', ironLight: '#B7CBD0',
+    bone: '#FFF5D6', gold: '#F4BC4C', goldDark: '#B9812A',
+    accent: p.accent, accentSoft: mix(p.accent, '#FFFFFF', 0.48), flame: '#FF9B3D', flameCore: '#FFE38C', banner: '#E76F8A', bannerTrim: '#FFE36A', windowGlow: '#FFE7A0',
+    skyTop: mix(p.sky, '#FFFFFF', winter ? 0.05 : 0.12), skyBottom: winter ? '#E7F3F8' : mix(p.sky, p.grassA, 0.18), fog: winter ? '#FFFFFF' : '#EAF7E6', moon: '#FFF5D0',
+    snow: winter ? '#F8FCFF' : null,
+  };
+}

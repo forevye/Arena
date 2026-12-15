@@ -226,13 +226,13 @@ export class RaidView {
   private onEvent(e: RaidEvent): void {
     switch (e.e) {
       case 'deploy':
-        this.fx.ring(e.x, e.y, TEAM[this.side], 0.9);
+        this.fx.ring(e.x, e.y, TEAM[e.team], 0.9);
         this.fx.burst('dust', e.x, e.y, 0.1, 7, '#b7a58c', 1.4, 0.13);
         sfx('deploy');
         break;
       case 'attack': sfx(e.kind === 'melee' ? (e.heavy ? 'hitHeavy' : 'hit') : 'shoot'); break;
       case 'hit': {
-        const ours = (e.target === 'unit') === (this.side === 0);
+        const ours = e.team === this.side;
         this.fx.damage(e.x, e.y, e.dmg, ours ? '#ff9082' : '#ffe08a');
         if (e.target === 'building') this.fx.burst('debris', e.x, e.y, 1.2, 2, '#9a8f86', 2, 0.07);
         else this.fx.burst('spark', e.x, e.y, 0.7, 2, '#ffd9a0', 1.5, 0.05);
@@ -338,7 +338,7 @@ export class RaidView {
       drawSpellFx(ctx, z.fx, q.x, q.y, r, r * cam.sinElev, z.age, z.life > 0 ? Math.min(1, z.age / z.life) : 1);
     }
     for (const u of sim.units) {
-      if (u.state !== 'dead') groundCircle(ctx, cam, u.x, u.y, u.radius * 1.15, this.side === 0 ? 'rgba(84,184,242,.3)' : 'rgba(239,90,76,.3)', TEAM[this.side], 1.5);
+      if (u.state !== 'dead') groundCircle(ctx, cam, u.x, u.y, u.radius * 1.15, u.team === 0 ? 'rgba(84,184,242,.3)' : 'rgba(239,90,76,.3)', TEAM[u.team], 1.5);
     }
     this.drawScene();
     for (const p of sim.projectiles) {
@@ -434,7 +434,7 @@ export class RaidView {
     const feet = q.y - (1 - grow) * this.cam.scale * 1.4;
     const dead = u.state === 'dead';
     drawAnimalSprite(this.ctx, u.card, {
-      x: q.x, y: feet, h: size, facing: memo.f, anim: ANIM[u.state], t: u.animT, atk: u.atk, team: this.side,
+      x: q.x, y: feet, h: size, facing: memo.f, anim: ANIM[u.state], t: u.animT, atk: u.atk, team: u.team,
       flash: u.hitFlash, alpha: dead ? Math.max(0, 1 - u.deadT) : 1, die: dead ? u.deadT : 0,
     });
     if (!dead) drawStatus(this.ctx, u, q.x, feet, size, this.t);
@@ -451,7 +451,7 @@ export class RaidView {
     for (const u of this.sim.units) {
       if (u.state === 'dead' || u.hp >= u.maxHp) continue;
       const q = cam.project(u.x, u.y);
-      drawHpBar(ctx, q.x, q.y - this.spriteH(u.card, u.radius) - 6, Math.max(16, cam.scale * 0.85), u.hp / u.maxHp, TEAM[this.side], 4);
+      drawHpBar(ctx, q.x, q.y - this.spriteH(u.card, u.radius) - 6, Math.max(16, cam.scale * 0.85), u.hp / u.maxHp, TEAM[u.team], 4);
     }
   }
 
