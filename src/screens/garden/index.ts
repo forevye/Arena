@@ -31,6 +31,7 @@ function openGarden(): void {
   const win = openWindow({ id: 'garden', title: 'Tarla', cls: 'gd-garden' });
   if (win.body.childElementCount) return;   // zaten açıktı
   const { scope } = win;
+  win.tools.appendChild(btn('Hayvanlar', { kind: 'wood', size: 'sm', icon: 'paw', onClick: () => shell.open('market', { tab: 'animals' }) }));
   pick.crop = pickDefaultCrop(cropOptions(getSave()), pick.crop);
 
   /* ───── üst: ambar ───── */
@@ -96,23 +97,23 @@ function openGarden(): void {
     const ctx = cv.getContext('2d'); if (!ctx) return;
     const S = CELL_PX;
     ctx.clearRect(0, 0, S, S);
-    // toprak: koyu çamur, kalın mürekkep çizgi, sol-üst ışık
-    roundRectPath(ctx, 6, 6, S - 12, S - 12, 18); ctx.fillStyle = '#4B3A2E'; ctx.fill();
+    // Hay Day esintili sıcak tarla toprağı: açık kenar, sürülmüş sıra ve yumuşak ışık.
+    roundRectPath(ctx, 6, 6, S - 12, S - 12, 18); ctx.fillStyle = '#9A693F'; ctx.fill();
     ctx.save(); roundRectPath(ctx, 6, 6, S - 12, S - 12, 18); ctx.clip();
     const sh = ctx.createLinearGradient(S * 0.2, S * 0.2, S, S);   // gölge sağ-alta uzar (tek ışık: sol-üst)
-    sh.addColorStop(0, 'rgba(58,44,35,0)'); sh.addColorStop(1, 'rgba(42,27,36,.55)');
+    sh.addColorStop(0, 'rgba(255,220,150,.08)'); sh.addColorStop(1, 'rgba(55,34,20,.24)');
     ctx.fillStyle = sh; ctx.fillRect(0, 0, S, S);
     for (let k = 0; k < 3; k++) {                                // 2–3 yuvarlak leke (sabit tohum: hücre sırası)
       const r1 = ((v.index * 37 + k * 71) % 100) / 100, r2 = ((v.index * 53 + k * 29) % 100) / 100;
       ctx.beginPath(); ctx.arc(20 + r1 * (S - 40), 20 + r2 * (S - 40), 9 + (k + v.index) % 3 * 4, 0, Math.PI * 2);
-      ctx.fillStyle = k === 1 ? 'rgba(138,115,85,.22)' : 'rgba(58,44,35,.5)'; ctx.fill();
+      ctx.fillStyle = k === 1 ? 'rgba(225,174,112,.23)' : 'rgba(83,48,27,.18)'; ctx.fill();
     }
-    ctx.strokeStyle = 'rgba(58,44,35,.9)'; ctx.lineWidth = 7; ctx.lineCap = 'round';   // sıralar
+    ctx.strokeStyle = 'rgba(91,53,29,.68)'; ctx.lineWidth = 7; ctx.lineCap = 'round';   // sürülmüş sıra
     for (let k = 0; k < 3; k++) { const y = 40 + k * 30; ctx.beginPath(); ctx.moveTo(18, y); ctx.lineTo(S - 18, y); ctx.stroke(); }
-    ctx.strokeStyle = 'rgba(205,191,164,.12)'; ctx.lineWidth = 3;   // açık yüz (sol-üst)
+    ctx.strokeStyle = 'rgba(255,221,165,.34)'; ctx.lineWidth = 3;   // güneş alan kenar
     ctx.beginPath(); ctx.moveTo(12, S - 22); ctx.lineTo(12, 22); ctx.lineTo(S - 22, 12); ctx.stroke();
     ctx.restore();
-    roundRectPath(ctx, 6, 6, S - 12, S - 12, 18); ctx.strokeStyle = '#2A1B24'; ctx.lineWidth = 5; ctx.stroke();
+    roundRectPath(ctx, 6, 6, S - 12, S - 12, 18); ctx.strokeStyle = '#5C3828'; ctx.lineWidth = 4; ctx.stroke();
     if (v.crop) drawCrop(ctx, v.crop, v.stage, S / 2, S * 0.84, S * 0.78);
   }
 
@@ -213,8 +214,8 @@ function openGarden(): void {
   win.body.append(
     h('div', { class: 'gd-wrap' },
       siloRow, toolRow, cropRow,
-      h('p', { class: 'gd-hint' }, 'Dokun ya da parmağını tarlalar üzerinde sürükle.'),
-      grid, bulkRow,
+      h('p', { class: 'gd-hint' }, 'Tohum seç, tarlaya dokun veya sürükleyerek ek. Ekin olgunlaşınca biçip ambara koy.'),
+      h('div', { class: 'gd-landscape' }, h('div', { class: 'gd-landscape-title' }, 'ÇİFTLİĞİN'), grid), bulkRow,
       h('div', { class: 'gd-panel' }, h('div', { class: 'gd-sec' }, 'Ambardakiler'), invBox),
       marketBtn));
 

@@ -2,6 +2,7 @@
 // Sahibi: HESAP 06. Veri: shared/world (Hesap 05). Saf mantık: ./layout, çizim: ./draw.
 // Not: bu dosyada geçici `shell.goto('world')` YOKTUR; denemek için konsolda `shell.goto('world')` yeterlidir.
 import { shell, type Unmount } from '../../app/shell';
+import { haptic, sfx } from '../../app/audio';
 import { getSave, now, subscribe, update } from '../../app/store';
 import { onTick } from '../../app/ticker';
 import { h, loop, fitCanvas, clear } from '../../ui/dom';
@@ -9,12 +10,12 @@ import { btn, botTag, icon, setDisabled } from '../../ui/widgets';
 import { fmtDur, fmtNum } from '../../ui/format';
 import { avatarUrl } from '../../art';
 import { raidProblem } from '../../battle/setup';
-import { canAttack, protectionLeftMs, recordAttack, worldPlots } from '../../../shared/world';
-import type { WorldPlot } from '../../../shared/contract/v3';
+import { canAttack, canClaimLand, claimLand, developLand, LAND_DEVELOPMENTS, protectionLeftMs, recordAttack, worldPlotsAround } from '../../../shared/world';
+import type { LandDevelopment, WorldPlot } from '../../../shared/contract/v3';
 import { drawWorld } from './draw';
 import {
-  SCALE_DEFAULT, TAP_SLOP, ZOOM_STEP, applyView, canShowAttack, centerOn, clampView, createDisposer, fitScaleFor, hitPlot, makeWorldCamera,
-  panBy, pinchOf, pinchStep, placePlots, plotBadge, rebuildLeftMs, visiblePlots, wheelFactor, worldBounds, zoomAt,
+  SCALE_DEFAULT, TAP_SLOP, ZOOM_STEP, applyView, canShowAttack, centerOn, clampView, createDisposer, hitPlot, makeWorldCamera,
+  panBy, pinchOf, pinchStep, placePlots, plotRect, rectCenter, plotBadge, rebuildLeftMs, visiblePlots, wheelFactor, worldCoordToGrid, zoomAt,
   type Bounds, type Disposer, type Placed, type PinchState, type View,
 } from './layout';
 
@@ -33,7 +34,8 @@ function mount(root: HTMLElement): Unmount {
 
   let placed: Placed[] = [];
   let byId = new Map<string, Placed>();
-  let bounds: Bounds = worldBounds([]);
+  let bounds: Bounds = { minX: -1_000_000_000, minY: -1_000_000_000, maxX: 1_000_000_000, maxY: 1_000_000_000 };
+  let loadedGX = Number.NaN, loadedGY = Number.NaN;
   let view: View = { scale: SCALE_DEFAULT, cx: 0, cy: 0 };
   let size = { w: 320, h: 480 };
   let dirty = true, firstLayout = true, selectedId: string | null = null, tickN = 0, frame = 0;
@@ -54,11 +56,13 @@ function mount(root: HTMLElement): Unmount {
   const ctx = canvas.getContext('2d');
 
   /* ── Veri ── */
-  function refreshPlots(): void {
-    const list = worldPlots(getSave(), now());
+  function refreshPlots(force = true): void {
+    const gx = worldCoordToGrid(view.cx), gy = worldCoordToGrid(view.cy);
+    if (!force && Number.isFinite(loadedGX) && Math.abs(gx - loadedGX) < 5 && Math.abs(gy - loadedGY) < 5) return;
+    const list = worldPlotsAround(getSave(), now(), gx, gy, 12);
     placed = placePlots(list);
     byId = new Map(placed.map(p => [p.plot.id, p]));
-    bounds = worldBounds(placed);
+    loadedGX = gx; loadedGY = gy;
     preparing.classList.toggle('hidden', placed.length > 0);
     if (selectedId && !byId.has(selectedId)) selectedId = null;
     if (firstLayout && placed.length) { firstLayout = false; initView(); }
@@ -67,12 +71,14 @@ function mount(root: HTMLElement): Unmount {
   }
   function initView(): void {
     const me = placed.find(p => p.plot.kind === 'me');
-    const fit = fitScaleFor(bounds, size.w, size.h);
-    view = clampView({ scale: Math.max(SCALE_DEFAULT, fit), cx: me ? me.cx : (bounds.minX + bounds.maxX) / 2, cy: me ? me.cy : (bounds.minY + bounds.maxY) / 2 }, bounds);
+    const center = me ? { x: me.cx, y: me.cy } : rectCenter(plotRect(0, 0));
+    view = clampView({ scale: SCALE_DEFAULT, cx: center.x, cy: center.y }, bounds);
+    refreshPlots(false);
   }
   function goHome(): void {
-    const me = placed.find(p => p.plot.kind === 'me');
-    if (me) { view = centerOn(view, me.cx, me.cy, bounds); dirty = true; }
+    const me = rectCenter(plotRect(0, 0));
+    view = centerOn(view, me.x, me.y, bounds);
+    refreshPlots(true); dirty = true;
   }
   function zoomBy(f: number): void { view = zoomAt(view, f, size.w / 2, size.h / 2, size.w, size.h, bounds); dirty = true; }
 
@@ -121,6 +127,7 @@ function mount(root: HTMLElement): Unmount {
     if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > TAP_SLOP) tap = null;
     if (!tap) { view = panBy(view, cam, p.x - last.x, p.y - last.y, bounds); dirty = true; }
     last = p;
+    if (!tap) refreshPlots(false);
   });
   const release = (e: PointerEvent, cancelled: boolean): void => {
     if (!pts.has(e.pointerId)) return;
@@ -173,17 +180,28 @@ function mount(root: HTMLElement): Unmount {
     const note = h('div', { class: 'wd-note' });
     const actions = h('div', { class: 'wd-actions' });
     let attack: HTMLButtonElement | null = null;
-    if (pl.kind === 'empty') note.textContent = 'Bu arazi boş. Burada henüz kimse yok.';
-    else {
+    if (pl.kind === 'empty') {
+      const claim = canClaimLand(getSave(), pl.id);
+      note.textContent = claim.cost !== undefined ? (claim.ok ? `Bu boş araziyi ${fmtNum(claim.cost)} altına satın alabilirsin.` : claim.reason ?? 'Arazi satın alınamıyor.') : 'Bu arazi boş. Satın almak için kendi toprağına bitişik olmalı.';
+      if (claim.cost !== undefined) {
+        const buy = btn([icon('gold'), 'ARAZİYİ SATIN AL'], { kind: 'yellow', class: 'wd-act', onClick: () => buyLand(pl.id) });
+        buy.disabled = !claim.ok; actions.appendChild(buy);
+      }
+    } else {
       actions.appendChild(btn('İNCELE', { kind: 'wood', class: 'wd-act', onClick: () => inspect(pl) }));
       if (pl.kind === 'me') actions.appendChild(btn('ÜSSÜME GİT', { kind: 'yellow', class: 'wd-act', onClick: () => shell.goto('farm') }));
+      if (pl.kind === 'land') {
+        const useName = LAND_DEVELOPMENTS.find(x => x.id === pl.development)?.name;
+        note.textContent = useName ? `Geliştirme: ${useName}` : 'Satın aldığın bu araziyi tarla, mera, atölye, depo veya kasaba alanına dönüştürebilirsin.';
+        if (!pl.development) actions.appendChild(btn('ARAZİYİ GELİŞTİR', { kind: 'yellow', class: 'wd-act', onClick: () => openLandDevelopment(pl.id) }));
+      }
       if (canShowAttack(pl)) { attack = btn([icon('sword'), 'SALDIR'], { kind: 'red', class: 'wd-act wd-attack', onClick: () => attackPlot(pl.id) }); actions.appendChild(attack); }
     }
     const card = h('div', { class: 'wd-card' + (animate ? ' wd-in' : '') }, head, note, actions);
     clear(cardHost); cardHost.appendChild(card);
     const refresh = (): void => {
       const cur = byId.get(pl.id)?.plot;
-      if (!cur || cur.kind === 'empty') return;
+      if (!cur || cur.kind === 'empty' || cur.kind === 'land') return;
       const nowT = now(), left = rebuildLeftMs(cur, nowT);
       let msg = left > 0 ? `Yeniden inşa ediliyor: ${fmtDur(left / 1000)}` : '';
       let bad = false;
@@ -197,17 +215,39 @@ function mount(root: HTMLElement): Unmount {
     refresh(); cardRefresh = refresh;
   }
 
+  function openLandDevelopment(id: string): void {
+    const body = h('div', { class: 'wd-inspect wd-development-list' }, h('p', { class: 'wd-hint' }, 'Her parsel yalnızca bir kez geliştirilebilir. Seçimini dikkatli yap; geliştirme ücreti altınla ödenir.'));
+    const sheet = shell.sheet({ title: 'Araziyi geliştir', body, cls: 'wd-dev-sheet' });
+    for (const def of LAND_DEVELOPMENTS) {
+      const button = btn(`${def.icon} ${def.name} · ${fmtNum(def.cost)} altın`, { kind: 'wood', block: true, onClick: () => {
+        let result: { ok: boolean; reason?: string; cost?: number } = { ok: false };
+        update(save => { result = developLand(save, id, def.id as LandDevelopment); });
+        if (!result.ok) { shell.toast(result.reason ?? 'Arazi geliştirilemedi.', 'warn'); return; }
+        sheet.close(); sfx('build'); haptic(14); refreshPlots(true);
+        shell.toast(`${def.name} kuruldu · ${fmtNum(result.cost ?? def.cost)} altın`, 'ok');
+      } });
+      body.appendChild(h('div', { class: 'wd-dev-option' }, h('p', { class: 'wd-hint' }, def.description), button));
+    }
+  }
+
+  function buyLand(id: string): void {
+    const result = update(save => claimLand(save, id));
+    if (!result.ok) { shell.toast(result.reason ?? 'Arazi satın alınamadı.', 'warn'); return; }
+    sfx('build'); haptic(14);
+    refreshPlots(true);
+    shell.toast(`Arazi satın alındı · ${fmtNum(result.cost ?? 0)} altın`, 'ok');
+  }
   function inspect(pl: WorldPlot): void {
     const t = now(), left = rebuildLeftMs(pl, t);
     const row = (k: string, v: string): HTMLElement => h('div', { class: 'wd-row' }, h('span', { class: 'wd-row-k' }, k), h('b', { class: 'wd-row-v' }, v));
-    const rows: HTMLElement[] = [row('Seviye', String(pl.level)), row('Kupa', fmtNum(pl.trophies))];
+    const rows: HTMLElement[] = pl.kind === 'land' ? [row('Durum', 'Senin ülkenin arazisi'), row('Koordinat', `${pl.gx}, ${pl.gy}`), row('Geliştirme', LAND_DEVELOPMENTS.find(x => x.id === pl.development)?.name ?? 'Boş parsel')] : [row('Seviye', String(pl.level)), row('Kupa', fmtNum(pl.trophies))];
     if (pl.farm) rows.push(row('Güç', fmtNum(pl.farm.power)));
     const badge = plotBadge(pl, t);
-    rows.push(row('Durum', badge === 'rebuilding' ? `Yeniden inşa: ${fmtDur(left / 1000)}` : badge === 'me' ? 'Senin üssün' : 'Saldırıya açık'));
+    if (pl.kind !== 'land') rows.push(row('Durum', badge === 'rebuilding' ? `Yeniden inşa: ${fmtDur(left / 1000)}` : badge === 'me' ? 'Senin üssün' : 'Saldırıya açık'));
     shell.modal({
       title: pl.name,
       body: h('div', { class: 'wd-inspect' }, h('div', { class: 'wd-tags', style: 'justify-content:center' }, pl.kind === 'bot' ? botTag() : null), ...rows,
-        pl.kind === 'bot' ? h('p', { class: 'wd-hint' }, 'Bu üs bir BOT\'tur; gerçek oyuncu değildir.') : null),
+        pl.kind === 'bot' ? h('p', { class: 'wd-hint' }, 'Bu ülke bir BOT\'tur; gerçek oyuncu değildir.') : pl.kind === 'land' ? h('p', { class: 'wd-hint' }, 'Bu parsel senin ülkene ait. Geliştirilmişse etkisi üretim, depolama veya çiftlikte kullanılır. Yeni arazileri bitişik boş alanlardan satın alabilirsin.') : null),
       actions: [{ label: 'Kapat', kind: 'wood' }],
     });
   }
@@ -241,9 +281,9 @@ function mount(root: HTMLElement): Unmount {
   d.add(onTick(() => {
     topTick();
     cardRefresh?.();
-    if (++tickN % PLOT_REFRESH_TICKS === 0 || !placed.length) refreshPlots();
+    if (++tickN % PLOT_REFRESH_TICKS === 0 || !placed.length) refreshPlots(true);
   }));
-  d.add(subscribe(() => { topTick(); refreshPlots(); }));
+  d.add(subscribe(() => { topTick(); refreshPlots(true); }));
 
   if (ctx) {
     const started = performance.now();

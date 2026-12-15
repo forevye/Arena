@@ -14,7 +14,8 @@ import type { NeedLine } from '../market/model';
 /** Eşya ikonu henüz çizilmediyse (adres boş) görünen yedek simgeler. */
 const GLYPH: Record<ItemId, string> = {
   ash_wheat: '🌾', bone_pumpkin: '🎃', moon_mushroom: '🍄', blood_rose: '🌹', shadow_grape: '🍇',
-  flour: '🧺', bread: '🍞', potion: '🧪',
+  flour: '🧺', bread: '🍞', potion: '🧪', feed: '🌽', cheese: '🧀', egg: '🥚', milk: '🥛', wool: '🧶', honey: '🍯',
+  cherry: '🍒', apple: '🍎', peach: '🍑', pear: '🍐', orange: '🍊', plum: '🫐', lavender: '💜', fruit_juice: '🧃', fruit_jam: '🍯', lavender_sachet: '🪻', fresh_fish: '🐟',
 };
 export function itemIcon(id: ItemId, cls = ''): HTMLSpanElement {
   const el = h('span', { class: 'gd-ico ' + cls, title: ITEM_NAMES[id] });

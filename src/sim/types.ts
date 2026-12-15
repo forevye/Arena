@@ -84,6 +84,8 @@ export interface RaidSetup {
   opponent: { name: string; botId: string; level: number; trophies: number; power: number };
   buildings: BuildingInst[];               // hedef çiftlik (kopya; sim kendi can durumunu tutar)
   attacker: { reserve: Record<string, number>; levels: Record<string, number>; spells: string[]; levelBase: number };
+  /** Baskına uğrayan bot ülkenin hazır savunma ordusu. */
+  garrison?: { reserve: Record<string, number>; levels: Record<string, number>; levelBase: number; hpMult?: number };
   lootable: number;                        // yıkımın %100'ünde alınabilecek altın (raidLoot'a girdi)
 }
 export interface RaidUnit {
@@ -96,12 +98,12 @@ export interface RaidBuilding {
   hp: number; maxHp: number; destroyed: boolean; hitFlash: number; atk: number;
 }
 export type RaidEvent =
-  | { e: 'deploy'; unit: number; card: string; x: number; y: number }
-  | { e: 'attack'; kind: 'melee' | 'ranged' | 'tower'; x: number; y: number; heavy: boolean }
-  | { e: 'hit'; x: number; y: number; dmg: number; target: 'unit' | 'building' }
-  | { e: 'death'; unit: number; card: string; x: number; y: number }
+  | { e: 'deploy'; unit: number; card: string; team: Team; x: number; y: number }
+  | { e: 'attack'; team: Team; kind: 'melee' | 'ranged' | 'tower'; x: number; y: number; heavy: boolean }
+  | { e: 'hit'; team: Team; x: number; y: number; dmg: number; target: 'unit' | 'building' }
+  | { e: 'death'; unit: number; card: string; team: Team; x: number; y: number }
   | { e: 'buildingDown'; id: string; kind: BuildingInst['kind'] }
-  | { e: 'spell'; card: string; fx: ZoneEffect['fx']; x: number; y: number; radius: number }
+  | { e: 'spell'; card: string; fx: ZoneEffect['fx']; team: Team; x: number; y: number; radius: number }
   | { e: 'star'; stars: number }
   | { e: 'end'; stars: number };
 export interface RaidSim {

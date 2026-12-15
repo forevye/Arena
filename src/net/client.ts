@@ -1,4 +1,4 @@
-// SAHİBİ: HESAP 09. Sunucu hesabı için istemci fonksiyonları. EKRANA BAĞLI DEĞİL (sonraki tur).
+// SAHİBİ: HESAP 09. Sunucu hesabı istemcisi; Profil ekranındaki hesap ve komşu paneline bağlı.
 // Oturum belirteci localStorage'da; fetch ve depolama dışarıdan verilebilir (test için).
 import type { ApiError, AttackOk, AuthOk, MeOk, NeighborsOk, StatsOk } from '../../server/api-types';
 

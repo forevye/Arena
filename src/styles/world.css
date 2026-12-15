@@ -43,3 +43,9 @@
 .wd-row-k { font-weight: 700; opacity: .8; }
 .wd-hint { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: .85rem; opacity: .85; }
 @media (max-width: 340px) { .wd-prot { font-size: .85rem; padding: 4px 10px; } .wd-act { flex-basis: 100%; } }
+
+.wd-development-list { max-height: min(66vh, 620px); overflow-y: auto; }
+.wd-dev-option { display: flex; flex-direction: column; gap: 5px; padding: 7px; border: 1px solid rgba(214,180,122,.25); border-radius: 12px; background: rgba(0,0,0,.18); }
+.wd-dev-option .wd-hint { text-align: left; }
+.wd-dev-option .btn { min-height: 44px; }
+.wd-dev-sheet .panel { max-height: 88vh; overflow: auto; }

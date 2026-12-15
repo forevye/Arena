@@ -125,3 +125,7 @@
   .bt-chests { gap: 6px; } .bt-chest .bt-chest-img { width: 38px; height: 38px; }
   .bt-short b { font-size: .72rem; }
 }
+
+.bt-garrison-editor { display: flex; flex-direction: column; gap: 8px; }
+.bt-garrison-row { align-items: center; justify-content: space-between; padding: 7px 9px; border-radius: 10px; background: rgba(0,0,0,.22); }
+.bt-garrison-row .bt-btn { min-width: 42px; min-height: 42px; padding: 0 12px; }

@@ -42,6 +42,13 @@ export function plotRect(gx: number, gy: number): Rect {
   };
 }
 export const rectCenter = (r: Rect): { x: number; y: number } => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+/** Kamera merkezini en yakın parsel koordinatına çevirir; harita kenarı olmadığı için negatif koordinatlar da serbesttir. */
+export function worldCoordToGrid(v: number): number {
+  const block = Math.floor(v / BLOCK_PITCH), local = v - block * BLOCK_PITCH;
+  if (local <= PLOT_SIZE / 2 + 0.15) return block * BLOCK_SIDE;
+  if (local <= PLOT_SIZE + PLOT_GAP + PLOT_SIZE / 2) return block * BLOCK_SIDE + 1;
+  return (block + 1) * BLOCK_SIDE;
+}
 export const rectHas = (r: Rect, x: number, y: number): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
 export interface BlockKey { bx: number; by: number }
@@ -75,7 +82,7 @@ export function worldBounds(placed: readonly Placed[]): Bounds {
 /** Yapı yüksekliği ve kule sayısı seviyeyle okunur. */
 export const towerCount = (level: number): number => (level >= 12 ? 3 : level >= 6 ? 2 : 1);
 export const buildingHeight = (kind: WorldPlot['kind'], level: number): number =>
-  kind === 'empty' ? 0 : (kind === 'bot' ? 1.9 : 1.4) + Math.min(Math.max(level, 0), 20) * 0.03;
+  kind === 'empty' || kind === 'land' ? 0 : (kind === 'bot' ? 1.9 : 1.4) + Math.min(Math.max(level, 0), 20) * 0.03;
 export const hasStoneFrame = (level: number): boolean => level >= 10;
 export const hasBanner = (level: number): boolean => level >= 3;
 
@@ -224,7 +231,7 @@ export function groundDetails(seed: number): Ground {
 
 /* ───────────── Seçim kartı için durum ───────────── */
 
-export type PlotBadge = 'me' | 'bot' | 'empty' | 'rebuilding';
+export type PlotBadge = 'me' | 'land' | 'bot' | 'empty' | 'rebuilding';
 export const plotBadge = (p: WorldPlot, now: number): PlotBadge =>
   p.kind === 'bot' && (p.rebuildUntil ?? 0) > now ? 'rebuilding' : p.kind;
 export const rebuildLeftMs = (p: WorldPlot, now: number): number => Math.max(0, (p.rebuildUntil ?? 0) - now);

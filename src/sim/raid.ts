@@ -66,16 +66,16 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
   function hurtUnit(u: Unit, dmg: number): void {
     if (!living(u) || result) return;
     damageUnit(u, dmg);
-    events.push({ e: 'hit', x: u.x, y: u.y, dmg: Math.round(dmg), target: 'unit' });
+    events.push({ e: 'hit', team: u.team, x: u.x, y: u.y, dmg: Math.round(dmg), target: 'unit' });
     if (living(u)) return;
-    stats.animalsLost++;
-    events.push({ e: 'death', unit: u.id, card: u.card, x: u.x, y: u.y });
+    if (u.team === side) stats.animalsLost++;
+    events.push({ e: 'death', unit: u.id, card: u.card, team: u.team, x: u.x, y: u.y });
   }
   function hurtBuilding(b: Building, dmg: number): void {
     if (b.destroyed || result) return;
     stats.damage += Math.min(b.hp, dmg);
     b.hp -= dmg; b.hitFlash = 0.15;
-    events.push({ e: 'hit', x: b.x + b.w / 2, y: b.y + b.d / 2, dmg: Math.round(dmg), target: 'building' });
+    events.push({ e: 'hit', team: defenders, x: b.x + b.w / 2, y: b.y + b.d / 2, dmg: Math.round(dmg), target: 'building' });
     if (b.hp > 0.001) return;
     b.hp = 0; b.destroyed = true; b.atk = 0;
     occupy(b, null); version++;
@@ -94,6 +94,34 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     gap, aim, hurtUnit, hurtStruct: hurtBuilding,
     freezeStruct: (b, sec) => { b.frozenT = Math.max(b.frozenT, sec); },
   };
+
+  // Ülke garnizonu: bot ülkenin hazır ordusu hisarın içinde bekler.
+  // Konumlar deterministiktir; yapıların üstüne ve başka askerin içine doğmazlar.
+  if (setup.garrison) {
+    const candidates: Point[] = [];
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const p = { x: x + 0.5, y: y + 0.5 };
+      if (!grid[cellOf(p.x, p.y)]) candidates.push(p);
+    }
+    const core = buildings.find(b => b.kind === 'barn');
+    const cx = core ? core.x + core.w / 2 : W / 2, cy = core ? core.y + core.d / 2 : H / 2;
+    const spawnRng = mulberry32((setup.seed ^ hashStr('garrison-spawn')) >>> 0);
+    candidates.sort((a, b) => (dist(a, { x: cx, y: cy }) + spawnRng() * 0.2) - (dist(b, { x: cx, y: cy }) + spawnRng() * 0.2));
+    for (const [id, amount] of Object.entries(setup.garrison.reserve)) {
+      if (!Object.hasOwn(CARD_MAP, id) || !isTroop(CARD_MAP[id]) || !Number.isInteger(amount) || amount < 0) continue;
+      for (let n = 0; n < amount; n++) {
+        const radius = troopDef(id).radius;
+        const at = candidates.find(p => units.every(u => !living(u) || dist(u, p) >= u.radius + radius + 0.12));
+        if (!at) break;
+        candidates.splice(candidates.indexOf(at), 1);
+        const unit = makeUnit(seq++, defenders, id, setup.garrison.levels[id] ?? setup.garrison.levelBase, at.x, at.y);
+        const hpMult = Math.max(1, Math.min(1.5, setup.garrison.hpMult ?? 1));
+        unit.hp *= hpMult; unit.maxHp *= hpMult;
+        unit.state = 'idle'; unit.spawnT = 1;
+        units.push(unit);
+      }
+    }
+  }
 
   /** Yakın dövüşte araya başka bir yapı (özellikle duvar) giriyorsa vurulamaz. */
   function walled(from: Point, b: Building): boolean {
@@ -164,7 +192,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
       if (!u.cd) {
         u.cd = d.atkInterval;
         const { ranged, heavy } = strike(world, u, b);
-        events.push({ e: 'attack', kind: ranged ? 'ranged' : 'melee', x: u.x, y: u.y, heavy });
+        events.push({ e: 'attack', team: u.team, kind: ranged ? 'ranged' : 'melee', x: u.x, y: u.y, heavy });
       }
       u.atk = 1 - u.cd / d.atkInterval;
       return;
@@ -183,6 +211,38 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
       if (s < len || !nav.path.length) break;
       nav.path.shift();
     }
+  }
+
+  /** Savunmacı birlikler kendilerine yaklaşan saldıran orduyu seçip otomatik karşılık verir. */
+  function actGarrison(u: Unit): void {
+    const foes = units.filter(o => o.team === side && living(o));
+    const target = foes.sort((a, b) => dist(u, a) - dist(u, b))[0];
+    if (!target) { u.state = 'idle'; u.atk = 0; return; }
+    const d = troopDef(u.card), distance = dist(u, target);
+    const reach = d.range + u.radius + target.radius;
+    u.atk = 0;
+    if (distance <= reach + 0.03) {
+      u.state = 'attack'; u.facing = target.x >= u.x ? 1 : -1;
+      if (!u.cd) {
+        u.cd = d.atkInterval;
+        const { ranged, heavy } = strike(world, u, target);
+        events.push({ e: 'attack', team: u.team, kind: ranged ? 'ranged' : 'melee', x: u.x, y: u.y, heavy });
+      }
+      u.atk = 1 - u.cd / d.atkInterval;
+      return;
+    }
+    u.state = 'walk';
+    const step = moveSpeed(u) * DT;
+    const dx = (target.x - u.x) / Math.max(0.001, distance), dy = (target.y - u.y) / Math.max(0.001, distance);
+    const angles = [0, 0.55, -0.55, 1.1, -1.1, 1.7, -1.7, Math.PI];
+    for (const angle of angles) {
+      const vx = dx * Math.cos(angle) - dy * Math.sin(angle), vy = dx * Math.sin(angle) + dy * Math.cos(angle);
+      const nx = u.x + vx * step, ny = u.y + vy * step;
+      if (nx < 0.4 || ny < 0.4 || nx > W - 0.4 || ny > H - 0.4 || grid[cellOf(nx, ny)]) continue;
+      if (units.some(o => o !== u && living(o) && dist(o, { x: nx, y: ny }) < o.radius + u.radius + 0.04)) continue;
+      u.x = nx; u.y = ny; u.walked += step; u.facing = vx >= 0 ? 1 : -1; return;
+    }
+    u.state = 'idle';
   }
 
   const inside = (x: number, y: number): boolean => x >= 0 && x <= W && y >= 0 && y <= H;
@@ -207,7 +267,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     const u = makeUnit(seq++, side, card, levelFor(card), x, y);
     units.push(u);
     stats.animalsDeployed++; stats.cardsPlayed++;
-    events.push({ e: 'deploy', unit: u.id, card, x, y });
+    events.push({ e: 'deploy', unit: u.id, card, team: u.team, x, y });
     return res;
   }
   function doCast(card: string, x: number, y: number): PlayCheck {
@@ -215,7 +275,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     if (!res.ok) return res;
     spellsLeft[card]--; stats.spellsCast++; stats.cardsPlayed++;
     const { fx, radius } = spellDef(card).spell;
-    events.push({ e: 'spell', card, fx, x, y, radius });
+    events.push({ e: 'spell', card, fx, team: side, x, y, radius });
     castSpell(world, side, card, levelFor(card), x, y);
     return res;
   }
@@ -249,7 +309,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     time += DT;
     if (mode === 'defense') botAttack();
     tickZones(world);
-    for (const u of units) if (!result && upkeep(u, units)) act(u);
+    for (const u of units) if (!result && upkeep(u, units)) { if (u.team === side) act(u); else actGarrison(u); }
     separate(units, (x, y) => x >= 0 && x <= W && y >= 0 && y <= H && !grid[cellOf(x, y)]);
     for (const t of buildings) {
       t.hitFlash = Math.max(0, t.hitFlash - DT); t.frozenT = Math.max(0, t.frozenT - DT);
@@ -259,10 +319,10 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
       t.cd = Math.max(0, t.cd - DT);
       t.atk = t.cd ? 1 - t.cd / every : 0;
       if (t.frozenT || t.cd || result) continue;
-      const foe = units.filter(u => living(u) && dist(from, u) <= (spec.range ?? 0)).sort((a, b) => dist(from, a) - dist(from, b))[0];
+      const foe = units.filter(u => u.team === side && living(u) && dist(from, u) <= (spec.range ?? 0)).sort((a, b) => dist(from, a) - dist(from, b))[0];
       if (!foe) continue;
       t.cd = every;
-      events.push({ e: 'attack', kind: 'tower', x: from.x, y: from.y, heavy: false });
+      events.push({ e: 'attack', team: defenders, kind: 'tower', x: from.x, y: from.y, heavy: false });
       shots.push({ id: seq++, team: defenders, kind: 'cannon', x1: from.x, y1: from.y, x2: foe.x, y2: foe.y, t: 0,
         dur: Math.max(DT, dist(from, foe) / ARENA.sideTower.projSpeed), hit: () => hurtUnit(foe, spec.dmg ?? 0) });
     }
@@ -270,7 +330,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     for (let i = units.length - 1; i >= 0; i--) if (units[i].deadT >= 1) { navs.delete(units[i].id); units.splice(i, 1); }
     if (result) return;
     if (time >= RAID.durationSec - 1e-9) finish('Süre doldu');
-    else if (!tracker.leftTotal() && !units.some(living) && !shots.length && !zones.length
+    else if (!tracker.leftTotal() && !units.some(u => u.team === side && living(u)) && !shots.length && !zones.length
       && !Object.keys(spellsLeft).some(id => spellsLeft[id] > 0 && ['lightning', 'poison'].includes(spellDef(id).spell.fx))) finish('Birliklerin tükendi');
   }
 

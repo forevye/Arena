@@ -226,3 +226,11 @@
 
 /* ── Hareketi azalt ── */
 .sx--calm *,.sx--calm *::before,.sx--calm *::after{animation:none!important;transition:none!important}
+
+/* Living World — çevrimiçi oyuncu hesabı ve komşu listesi */
+.sx-online { display:grid; gap:10px; }
+.sx-online-player { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line,rgba(255,255,255,.08)); }
+.sx-online-form { display:grid; gap:8px; }
+.sx-online-form label { color:var(--muted,#aaa); font-size:12px; font-weight:800; }
+.sx-online-input { width:100%; min-height:44px; border:1px solid var(--line,rgba(255,255,255,.16)); border-radius:12px; padding:10px 12px; background:rgba(8,8,18,.55); color:var(--text,#fff); font:inherit; }
+.sx-online-sheet { max-width:440px; }

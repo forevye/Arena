@@ -95,7 +95,7 @@ function startRaid(opponent?: BotFarmSave): boolean {
   const problem = raidProblem(s);
   if (problem) { sendToFix(problem); return false; }
   return launch(onEnd => {
-    const setup = raidSetup(s, opponent, botFarm);
+    const setup = raidSetup(s, opponent, botFarm, botSide);
     return new RaidView(createRaidSim(setup), setup, {
       ...viewOpts(), onEnd,
       lootPreview: destruction => raidLoot(getSave(), opponent, destruction, now()),

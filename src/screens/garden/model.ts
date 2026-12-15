@@ -2,10 +2,11 @@
 // Kurallar shared/garden içindedir; burada yalnızca "ekranda ne görünecek" hesaplanır.
 import type { SaveData } from '../../../shared/types';
 import {
-  CROP_IDS, ITEM_IDS, ITEM_NAMES, MAX_FIELDS, MAX_SILO_LEVEL, defaultExt, siloCapacity,
+  CROP_IDS, ITEM_IDS, ITEM_NAMES, MAX_FIELDS, MAX_SILO_LEVEL, defaultExt, inventoryCapacity,
   type CropId, type CropInfo, type GardenState, type ItemId,
 } from '../../../shared/contract/v3';
 import { cropInfo as ruleCropInfo, growthStage as ruleGrowthStage } from '../../../shared/garden';
+import { hasResearch } from '../../../shared/progression';
 import { fmtDur } from '../../ui/format';
 
 /** Kural işlevleri dışarıdan verilebilir (testte sahte, uygulamada gerçek). */
@@ -32,10 +33,11 @@ export function fieldViews(s: SaveData, now: number, deps: GardenDeps = GARDEN_D
     if (!p) return { index, state: 'empty', crop: null, stage: 0, progress: 0, endsAt: 0, remainingMs: 0, sig: 'e' };
     const info = deps.cropInfo(p.crop);
     const stage = deps.growthStage(s, index, now);
-    const endsAt = p.plantedAt + info.growMs;
+    const duration = Math.round(info.growMs * (hasResearch(s, 'crop_science') ? 0.9 : 1));
+    const endsAt = p.plantedAt + duration;
     const state: FieldState = stage === 2 ? 'ready' : 'growing';
     const remainingMs = state === 'ready' ? 0 : Math.max(0, endsAt - now);
-    return { index, state, crop: p.crop, stage, progress: info.growMs > 0 ? clamp01((now - p.plantedAt) / info.growMs) : 1, endsAt, remainingMs, sig: `${p.crop}:${stage}` };
+    return { index, state, crop: p.crop, stage, progress: duration > 0 ? clamp01((now - p.plantedAt) / duration) : 1, endsAt, remainingMs, sig: `${p.crop}:${stage}` };
   });
 }
 
@@ -43,7 +45,7 @@ export interface SiloView { used: number; cap: number; frac: number; full: boole
 export function siloView(s: SaveData): SiloView {
   const g = gardenOf(s);
   const used = ITEM_IDS.reduce((n, id) => n + (g.inventory[id] ?? 0), 0);
-  const cap = siloCapacity(g.siloLevel);
+  const cap = inventoryCapacity(s);
   return { used, cap, frac: cap > 0 ? clamp01(used / cap) : 1, full: used >= cap, level: g.siloLevel, maxed: g.siloLevel >= MAX_SILO_LEVEL };
 }
 

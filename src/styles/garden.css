@@ -60,7 +60,10 @@
 .gd-crop-meta { font-size: .875rem; font-weight: 800; line-height: 1.1; text-align: center; white-space: pre-line; color: rgba(255,243,214,.85); }
 
 /* ── tarla ızgarası ── */
-.gd-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; touch-action: none; -webkit-user-select: none; user-select: none; }
+.gd-landscape { position: relative; overflow: hidden; padding: 12px; border: 3px solid #6F9B3B; border-radius: 18px; background: linear-gradient(135deg, #8ABF49, #5F963B 52%, #447D36); box-shadow: inset 0 0 0 3px rgba(226,243,164,.25), 0 4px 0 #34251E; }
+.gd-landscape::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .24; background: repeating-linear-gradient(25deg, transparent 0 28px, rgba(239,245,170,.2) 29px 32px, transparent 33px 62px); }
+.gd-landscape-title { position: relative; z-index: 1; margin: 0 0 8px; color: #FFF4CF; text-align: center; font-size: .8rem; font-weight: 900; letter-spacing: .13em; text-shadow: 0 2px 2px rgba(35,65,24,.6); }
+.gd-grid { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; padding: 4px; border-radius: 13px; background: rgba(66,104,43,.18); touch-action: none; -webkit-user-select: none; user-select: none; }
 .gd-cell { position: relative; aspect-ratio: 1; min-width: 44px; min-height: 44px; border-radius: 18px; cursor: pointer; outline: none; transition: transform .15s; }
 .gd-cell:focus-visible { outline: 3px solid #F3C34E; outline-offset: 2px; }
 .gd-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
@@ -73,7 +76,7 @@
 .gd-cell.ready .gd-cell-label { background: #3A9440; }
 .gd-ready-dot { display: none; position: absolute; top: 6px; right: 6px; width: 14px; height: 14px; border-radius: 50%; background: #7BD66B; border: 2.5px solid #2A1B24; pointer-events: none; }
 .gd-cell.ready .gd-ready-dot { display: block; }
-.gd-cell-lock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 3px dashed #8A7355; background: rgba(0,0,0,.28);
+.gd-cell-lock { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 3px dashed #E5D39B; background: rgba(50,73,31,.48);
   color: rgba(255,243,214,.8); font: 800 .9rem var(--font); filter: grayscale(.6); }
 .gd-bulk { gap: 8px; }
 .gd-bulk > .btn { flex: 1; }
@@ -90,8 +93,8 @@
 .gd-calm .gd-float { opacity: 1; }
 
 /* ── pazar: sekmeler ── */
-.gd-tabs { display: flex; gap: 4px; padding: 4px; background: rgba(0,0,0,.35); border: 3px solid #2A1B24; border-radius: 14px; }
-.gd-tab { position: relative; flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: rgba(255,243,214,.8); font: 800 .9rem var(--font); cursor: pointer; }
+.gd-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; gap: 4px; padding: 4px; background: rgba(0,0,0,.35); border: 3px solid #2A1B24; border-radius: 14px; -webkit-overflow-scrolling: touch; }
+.gd-tab { position: relative; flex: 0 0 auto; min-width: 84px; white-space: nowrap; min-height: 44px; border: 0; border-radius: 10px; background: transparent; color: rgba(255,243,214,.8); font: 800 .9rem var(--font); cursor: pointer; }
 .gd-tab.on { background: linear-gradient(#FFDD55, #F4A21E); color: #2A1B24; box-shadow: inset 0 2px 0 rgba(255,255,255,.45), 0 2px 0 #2A1B24; }
 .gd-tab-dot { position: absolute; top: 3px; right: 5px; width: 12px; height: 12px; border-radius: 50%; background: #7BD66B; border: 2px solid #2A1B24; }
 .gd-content { min-height: 120px; }
@@ -124,3 +127,15 @@
 .gd-win .bar > span, .gd-win .pill { font-size: .875rem; }
 .gd-stepper .btn-round { font-size: 1.4rem; }
 .gd-step-gap { flex: 0 0 76px; }
+
+
+/* Living World ek panelleri */
+.gd-meta { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 10px; background: rgba(0,0,0,.28); color: rgba(255,243,214,.9); font-size: .9rem; font-weight: 800; }
+.gd-objective { padding: 7px 8px; border-radius: 10px; background: rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 5px; }
+.gd-progress { height: 9px; overflow: hidden; border-radius: 8px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.12); }
+.gd-progress > i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,#7BBE55,#F3C34E); }
+.gd-event { border-color: #9C78C7; }
+.gd-market .gd-content { padding-bottom: 12px; }
+
+/* Living World: makine ustalığı ilerleme göstergesi */
+.gd-mastery{font-size:.72rem;color:var(--muted,#b6a9bf);margin:.45rem 0 .2rem}.gd-mastery b{color:var(--gold,#f3c34e)}.gd-mastery-track{height:5px;border-radius:99px;overflow:hidden;background:rgba(12,8,20,.45);border:1px solid rgba(255,255,255,.08);margin-bottom:.55rem}.gd-mastery-track i{display:block;height:100%;background:linear-gradient(90deg,#9d6bd0,#f0c14b);border-radius:99px}

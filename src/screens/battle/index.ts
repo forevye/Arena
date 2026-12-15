@@ -5,11 +5,12 @@
 // · 'raidList' · 'raidPrep' {opponent}. Ağır pencereler ilk kullanımda ayrı parça olarak yüklenir (ana paket bütçesi için).
 import { shell } from '../../app/shell';
 import { sfx } from '../../app/audio';
-import { getSave, now, subscribe } from '../../app/store';
+import { getSave, now, subscribe, update } from '../../app/store';
 import { h, replace } from '../../ui/dom';
 import { icon, type IconName } from '../../ui/widgets';
 import { fmtDur, fmtNum } from '../../ui/format';
-import { B, DECK_SIZE, REGIONS } from '../../../shared/rules/data';
+import { B, CARD_MAP, DECK_SIZE, REGIONS, isTroop } from '../../../shared/rules/data';
+import { garrisonTotal, setGarrisonCount } from '../../../shared/rules/army';
 import type { ChestType, SaveData } from '../../../shared/types';
 import { THEME_TINT, roman } from './lore';
 import {
@@ -121,9 +122,36 @@ function raidCard(s: SaveData): HTMLElement {
 }
 
 function defenseCard(): HTMLElement {
+  const save = getSave(), assigned = garrisonTotal(save.army.garrison ?? {});
   return h('section', { class: 'bt-card bt-card--defense' },
-    cardHead('m-test', 'Savunma Denemesi', 'Hisarını bir bot saldırganına karşı dene. Ödül de kayıp da yok.', botBadge()),
+    cardHead('m-test', 'Savunma Denemesi', 'Garnizonuna birlik ata; bot saldırdığında onlar da otomatik karşılık verir.', botBadge()),
+    h('div', { class: 'bt-meta' }, h('span', { class: 'bt-pill' }, icon('army'), `Garnizon ${assigned}/6`)),
+    btn('GARNİZONU DÜZENLE', () => { openGarrisonEditor(); }, { kind: 'ghost', block: true, icon: 'army' }),
     btn('DENEMEYİ BAŞLAT', () => { startDefense(); }, { kind: 'steel', block: true, icon: 'tower' }));
+}
+
+function openGarrisonEditor(): void {
+  const save = getSave();
+  const troops = Object.entries(save.army.reserve).filter(([id, n]) => n > 0 && CARD_MAP[id] && isTroop(CARD_MAP[id]));
+  const body = h('div', { class: 'bt-garrison-editor' },
+    h('p', { class: 'bt-muted' }, 'En fazla 6 birliği savunmaya ayırabilirsin. Garnizona atanan birlikler baskın ordusundan çıkarılır.'));
+  for (const [id] of troops) {
+    const count = h('b', { class: 'num' }, String(getSave().army.garrison?.[id] ?? 0));
+    const row = h('div', { class: 'bt-meta bt-garrison-row' },
+      h('span', { class: 'grow' }, CARD_MAP[id].name),
+      btn('−', () => change(-1), { kind: 'ghost', sm: true }), count,
+      btn('+', () => change(1), { kind: 'ghost', sm: true }));
+    function change(step: number): void {
+      const n = getSave().army.garrison?.[id] ?? 0;
+      let result: { ok: boolean; reason?: string } = { ok: false };
+      update(s => { result = setGarrisonCount(s, id, Math.max(0, n + step)); });
+      count.textContent = String(getSave().army.garrison?.[id] ?? 0);
+      if (!result.ok) shell.toast(result.reason ?? 'Garnizon değiştirilemedi.', 'warn');
+    }
+    body.appendChild(row);
+  }
+  if (!troops.length) body.appendChild(h('p', { class: 'bt-muted' }, 'Önce birlik kartlarından orduya asker ekle.'));
+  shell.sheet({ title: 'Garnizon düzeni', body, cls: 'bt-sheet', actions: [{ label: 'Tamam', kind: 'yellow' }] });
 }
 
 /* ── Sandıklar ── */

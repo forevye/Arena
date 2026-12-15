@@ -80,10 +80,10 @@ function drawGround(ctx: Ctx, cam: IsoCamera, p: Placed, st: DrawState): void {
   const corners: P3[] = [[r.x, r.y, 0], [r.x + r.w, r.y, 0], [r.x + r.w, r.y + r.h, 0], [r.x, r.y + r.h, 0]];
   ctx.save();
   poly(ctx, cam, corners);
-  ctx.fillStyle = kind === 'empty' ? PAL.mudDark : PAL.mud; ctx.fill();
+  ctx.fillStyle = kind === 'empty' ? PAL.mudDark : kind === 'land' ? '#557A43' : PAL.mud; ctx.fill();
   ctx.clip();
-  const g = groundOf(p.seed), tones = [PAL.mudDark, PAL.grass, PAL.path];
-  ctx.globalAlpha = kind === 'empty' ? 0.55 : 0.8;
+  const g = groundOf(p.seed), tones = kind === 'land' ? ['#3E6A38', '#86A94C', '#A98D5B'] : [PAL.mudDark, PAL.grass, PAL.path];
+  ctx.globalAlpha = kind === 'empty' ? 0.55 : kind === 'land' ? 0.9 : 0.8;
   for (const b of g.blotches) ellipseAt(ctx, cam, r.x + b.u * r.w, r.y + b.v * r.h, 0, b.r * r.w, tones[b.tone]);
   ctx.globalAlpha = 1;
   if (cam.scale >= 10) for (const t of g.tufts) {
@@ -108,11 +108,46 @@ function drawGround(ctx: Ctx, cam: IsoCamera, p: Placed, st: DrawState): void {
   }
   ctx.restore();
 
+  // Satın alınan arazi parseli, seçilen gelişime göre farklı bir işlev alanı olarak çizilir.
+  if (kind === 'land') {
+    const use = p.plot.development ?? 'field';
+    const centerAt = (x: number, y: number, z = 0.08) => cam.project(x, y, z);
+    if (use === 'field') {
+      for (let row = 0; row < 2; row++) for (let col = 0; col < 2; col++) {
+        const x = r.x + 0.62 + col * 1.52, y = r.y + 0.62 + row * 1.42;
+        const a = cam.project(x, y, 0.02), b = cam.project(x + 1.1, y + 0.72, 0.02);
+        ctx.fillStyle = '#805631'; ctx.strokeStyle = '#D6B47A'; ctx.lineWidth = Math.max(1, cam.scale * 0.035);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, a.y + cam.scale * 0.72 * cam.sinElev); ctx.lineTo(b.x + cam.scale * 1.1, b.y); ctx.lineTo(a.x + cam.scale * 1.1, a.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (cam.scale >= 12) {
+          ctx.strokeStyle = '#B98955'; ctx.lineWidth = Math.max(1, cam.scale * 0.045);
+          for (let k = 1; k <= 3; k++) { const yy = y + k * 0.16, p0 = cam.project(x + 0.12, yy, 0.04), p1 = cam.project(x + 0.98, yy, 0.04); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
+        }
+      }
+      const f0 = cam.project(r.x + 0.18, r.y + r.h - 0.24, 0.03), f1 = cam.project(r.x + r.w - 0.18, r.y + r.h - 0.24, 0.03);
+      ctx.strokeStyle = '#D7C28B'; ctx.lineWidth = Math.max(1.2, cam.scale * 0.06); ctx.beginPath(); ctx.moveTo(f0.x, f0.y); ctx.lineTo(f1.x, f1.y); ctx.stroke();
+    } else if (use === 'pasture') {
+      const a = centerAt(r.x + 0.55, r.y + 0.55), b = centerAt(r.x + r.w - 0.55, r.y + r.h - 0.55);
+      ctx.strokeStyle = '#D2B17A'; ctx.lineWidth = Math.max(2, cam.scale * 0.11); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, a.y + (b.y - a.y) * 0.25); ctx.lineTo(b.x, b.y); ctx.lineTo(a.x, b.y - (b.y - a.y) * 0.25); ctx.closePath(); ctx.stroke();
+      for (let i = 0; i < 3; i++) { const q = centerAt(r.x + 1.25 + i * 0.9, r.y + 1.45 + (i % 2) * 0.65); ctx.fillStyle = i === 1 ? '#E6D7B9' : '#8C6B4C'; ctx.beginPath(); ctx.ellipse(q.x, q.y, cam.scale * 0.2, cam.scale * 0.13, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#34252D'; ctx.beginPath(); ctx.arc(q.x + cam.scale * 0.16, q.y - cam.scale * 0.05, Math.max(1, cam.scale * 0.045), 0, Math.PI * 2); ctx.fill(); }
+    } else if (use === 'workshop' || use === 'storage') {
+      const q = centerAt(r.x + r.w / 2, r.y + r.h / 2, 0.15), scale = cam.scale;
+      ctx.fillStyle = use === 'workshop' ? '#9B6841' : '#936B45'; ctx.strokeStyle = '#3B2630'; ctx.lineWidth = Math.max(1.5, scale * 0.06);
+      ctx.beginPath(); ctx.rect(q.x - scale * 0.55, q.y - scale * 0.48, scale * 1.1, scale * 0.72); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = use === 'workshop' ? '#A9433D' : '#C39A59'; ctx.beginPath(); ctx.moveTo(q.x - scale * 0.68, q.y - scale * 0.48); ctx.lineTo(q.x, q.y - scale * 0.9); ctx.lineTo(q.x + scale * 0.68, q.y - scale * 0.48); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (use === 'storage') { ctx.strokeStyle = '#573922'; ctx.beginPath(); ctx.moveTo(q.x - scale * 0.48, q.y - scale * 0.1); ctx.lineTo(q.x + scale * 0.48, q.y - scale * 0.1); ctx.moveTo(q.x, q.y - scale * 0.44); ctx.lineTo(q.x, q.y + scale * 0.2); ctx.stroke(); }
+    } else {
+      const q = centerAt(r.x + r.w / 2, r.y + r.h / 2, 0.1), scale = cam.scale;
+      ctx.fillStyle = '#65452F'; ctx.fillRect(q.x - scale * 0.06, q.y - scale * 0.18, scale * 0.12, scale * 0.55);
+      ctx.fillStyle = '#4B7A3C'; ctx.beginPath(); ctx.arc(q.x, q.y - scale * 0.32, scale * 0.42, 0, Math.PI * 2); ctx.arc(q.x - scale * 0.25, q.y - scale * 0.15, scale * 0.28, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 3; i++) { const f = centerAt(r.x + 0.8 + i * 1.35, r.y + r.h - 0.65); ctx.fillStyle = '#E3C35A'; ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(1.5, scale * 0.08), 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+
   // çerçeve: oyuncu altın, bot kırmızı, boş soluk çizgili
   const lw = Math.max(1.5, cam.scale * 0.1);
   poly(ctx, cam, corners);
   if (kind === 'empty') { ctx.setLineDash([cam.scale * 0.35, cam.scale * 0.3]); ctx.strokeStyle = 'rgba(205,191,164,0.32)'; ctx.lineWidth = Math.max(1, lw * 0.5); ctx.stroke(); ctx.setLineDash([]); }
-  else {
+  else if (kind !== 'land') {
     if (hasStoneFrame(p.plot.level)) { ctx.strokeStyle = PAL.stone.m; ctx.lineWidth = lw * 2.6; ctx.lineJoin = 'round'; ctx.stroke(); ctx.strokeStyle = PAL.ink; ctx.lineWidth = lw * 3.4; ctx.globalCompositeOperation = 'destination-over'; ctx.stroke(); ctx.globalCompositeOperation = 'source-over'; poly(ctx, cam, corners); }
     ctx.strokeStyle = kind === 'me' ? PAL.gold : PAL.danger; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.stroke();
   }
@@ -224,7 +259,7 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
 
 function drawPlate(ctx: Ctx, cam: IsoCamera, p: Placed, st: DrawState): void {
   const pl = p.plot;
-  if (pl.kind === 'empty') return;
+  if (pl.kind === 'empty' || pl.kind === 'land') return;
   const small = cam.scale < LABEL_MIN_SCALE, full = cam.scale >= LABEL_FULL_SCALE;
   if (small && pl.kind === 'me') return;
   const fs = cam.scale > 30 ? 14 : 12;
@@ -267,7 +302,7 @@ export function drawWorld(ctx: Ctx, cam: IsoCamera, visible: readonly Placed[], 
   const order = drawOrder(cam, visible);
   for (const p of order) drawGround(ctx, cam, p, st);            // zeminler önce: yapı gölgesi komşu zemine taşabilir
   for (const p of order) {
-    if (p.plot.kind !== 'empty') drawBuilding(ctx, cam, p, st);
+    if (p.plot.kind === 'me' || p.plot.kind === 'bot') drawBuilding(ctx, cam, p, st);
     if (p.plot.kind === 'me' && st.protectedMe) drawShield(ctx, cam, p, st);
   }
   for (const p of order) drawPlate(ctx, cam, p, st);
