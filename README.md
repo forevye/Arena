@@ -92,3 +92,13 @@ Workers Free ve D1 Free ücretsiz kullanım kotalarıyla küçük prototip için
 ## Kalite
 
 Hedef görünüm, bütçeler, test ve teslim kontrol listeleri: [`docs/KALITE.md`](docs/KALITE.md).
+
+## Living World Update (14 Aralık 2026)
+
+Bu sürümde hayvancılık/yem üretimi, iki yeni makine, beş arazi geliştirmesi, makine ustalığı, araştırma, haftalık etkinlik, 6 birliklik garnizon ve profil üzerinden çevrimiçi hesap/komşu paneli eklendi. Tam değişiklik listesi, sınırlamalar ve Cloudflare D1 yayın adımları için [`ARENA_LIVING_WORLD_UPDATE.md`](./ARENA_LIVING_WORLD_UPDATE.md) dosyasına bak.
+
+Önemli: Bahçe/ekim ekranı hâlâ izometrik üs haritasından ayrıdır; çevrimiçi hesap sistemi de henüz sunucu tarafında doğrulanmış gerçek oyuncu PvP/ganimet senkronizasyonu değildir.
+
+## İki Dünya ve Yaşayan Çiftlik Güncellemesi (14 Aralık 2026)
+
+Bu pakette Yaşayan Dünya ve korunmuş Gotik Dünya arasında geçiş, Doğa Marketi'nden satın alınabilen 19 ağaç/bahçe/su dekoru, meyve ve lavanta hasadı, tarifler, satış, saklama-yeniden yerleştirme ve dört mevsim döngüsü eklendi. Ayrıntılar ve bu sürümün kapsam sınırları için [`ARENA_TWO_WORLDS_IMPLEMENTATION.md`](./ARENA_TWO_WORLDS_IMPLEMENTATION.md) dosyasına bak.
