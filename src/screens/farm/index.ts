@@ -3,7 +3,8 @@
 // Dokunma: sürükle = kaydır, iki parmak = yakınlaştır, yapıya dokun = seç (üretim baloncuğuna dokun = topla).
 // Tüm kural işlemleri `shared/rules/farm` üzerinden yapılır; bu dosya yalnızca görünüm ve girdiyi yönetir.
 import { shell } from '../../app/shell';
-import { getSave, now, on, subscribe, update } from '../../app/store';
+import { getRev, getSave, now, on, subscribe, update } from '../../app/store';
+import { resolveQuality } from '../../app/perf';
 import { onTick } from '../../app/ticker';
 import { haptic, sfx } from '../../app/audio';
 import {
@@ -29,7 +30,6 @@ import { icon as iconSvg, type IconName } from '../../art';
 import { Life, creatureDepth, type Creature } from '../../art/life/sim';
 import { drawCreature, drawFireflies, drawRangeRing, drawSparks, animalScale } from '../../art/life/draw';
 import { lifeIcon, type LifeIconName } from '../../art/life/icons';
-import { lifeQuality } from '../../art/life/tuning';
 import { drawFarmWildlife } from '../../art/life/wildlife';
 import { drawCrop } from '../../art/garden';
 import { fieldViews } from '../garden/model';
@@ -158,7 +158,8 @@ function mountFarm(root: HTMLElement): () => void {
   let worldStyle: WorldStyle = 'living';
   let season: FarmSeason = 'spring';
   let decor: DecorItem[] = [];
-  let decorKey = '';
+  let decorKey = '', decorRevKey = '';
+  let lowTier = false;
   let backdrop: HTMLCanvasElement | null = null, backdropKey = '';
   let groundC: HTMLCanvasElement | null = null, groundKey = '';
 
@@ -167,7 +168,8 @@ function mountFarm(root: HTMLElement): () => void {
 
   /* ───── Yerleşim ve görünüm ───── */
   function layout(): void {
-    const r = fitCanvas(canvas, getSave().settings.quality === 'low' ? 1 : 2);
+    lowTier = resolveQuality(getSave().settings.quality) === 'low';
+    const r = fitCanvas(canvas, lowTier ? 1 : 2);
     W = r.w; Hh = r.h; dpr = r.dpr;
     if (!viewInit && W > 10) {
       view = defaultView(cam, W, farmBounds(getSave().farm.areaLevel)); viewInit = true;
@@ -674,9 +676,15 @@ function mountFarm(root: HTMLElement): () => void {
   /* ───── Çizim ───── */
   function ensureCaches(): void {
     const s = getSave();
-    const clearedKey = (s.farm.clearedDecor ?? []).slice().sort().join(',');
-    const placedKey = JSON.stringify(s.ext?.world.decorations ?? []);
-    const dk = theme + ':' + worldStyle + ':' + season + ':' + s.raid.seed + ':' + (s.ext?.world.seed ?? 0) + ':' + JSON.stringify(s.ext?.world.biomes ?? {}) + ':' + clearedKey + ':' + placedKey;
+    // Pahalı anahtar (JSON + sıralama) her karede değil, yalnızca kayıt/tema/mevsim değişince hesaplanır.
+    const rk = `${getRev()}|${theme}|${worldStyle}|${season}|${s.ext?.world.seed ?? 0}|${s.ext?.world.decorations.length ?? 0}|${s.farm.buildings.length}`;
+    let dk = decorKey;
+    if (rk !== decorRevKey) {
+      decorRevKey = rk;
+      const clearedKey = (s.farm.clearedDecor ?? []).slice().sort().join(',');
+      const placedKey = JSON.stringify(s.ext?.world.decorations ?? []);
+      dk = theme + ':' + worldStyle + ':' + season + ':' + s.raid.seed + ':' + (s.ext?.world.seed ?? 0) + ':' + JSON.stringify(s.ext?.world.biomes ?? {}) + ':' + clearedKey + ':' + placedKey;
+    }
     if (dk !== decorKey) {
       const cleared = new Set(s.farm.clearedDecor ?? []);
       const wildBase = makeFarmDecor(theme, s.raid.seed).filter(d => !d.id || !cleared.has(d.id)).map(d => ({ ...d, realKind: d.kind }));
@@ -773,14 +781,21 @@ function mountFarm(root: HTMLElement): () => void {
     return false;
   }
 
+  let riverKey = '', riverCells: { gx: number; ry: number }[] = [];
   function drawBiomeRiver(anim: number): void {
-    const s = getSave(), biomes = ensureFarmBiomes(s), bounds = farmBounds(s.farm.areaLevel);
-    const pts: { x: number; y: number }[] = [];
-    for (let gx = bounds.min; gx < bounds.max; gx++) {
-      let ry = -1;
-      for (let gy = 0; gy < 16; gy++) if (biomes[`${gx},${gy}`] === 'river') { ry = gy; break; }
-      if (ry >= 0) pts.push(cam.project(gx + .5, ry + .5, .055));
+    const s = getSave();
+    const rkey = `${getRev()}|${s.farm.areaLevel ?? 0}|${s.ext?.world.seed ?? 0}`;
+    if (rkey !== riverKey) {   // 16×16 sözlük taraması her karede değil, kayıt değişince
+      const biomes = ensureFarmBiomes(s), bounds = farmBounds(s.farm.areaLevel);
+      riverCells = [];
+      for (let gx = bounds.min; gx < bounds.max; gx++) {
+        let ry = -1;
+        for (let gy = 0; gy < 16; gy++) if (biomes[`${gx},${gy}`] === 'river') { ry = gy; break; }
+        if (ry >= 0) riverCells.push({ gx, ry });
+      }
+      riverKey = rkey;
     }
+    const pts: { x: number; y: number }[] = riverCells.map(c => cam.project(c.gx + .5, c.ry + .5, .055));
     if (pts.length < 2) return;
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const stroke = (color: string, width: number): void => {
@@ -794,11 +809,21 @@ function mountFarm(root: HTMLElement): () => void {
     };
     stroke('rgba(71,105,94,.72)', .96); stroke('#398FB4', .78); stroke('#79D0EA', .48);
     if (!getSave().settings.reducedMotion) for (let i = 0; i < 5; i++) {
-      const p = pts[(Math.floor(anim * .7 + i * 2.3) % Math.max(1, pts.length))]!, q = pts[(Math.floor(anim * .7 + i * 2.3) + 1) % pts.length]!;
+      const n = pts.length, k = Math.floor(anim * .7 + i * 2.3), p = pts[((k % n) + n) % n]!, q = pts[(((k + 1) % n) + n) % n]!;   // eksi anim'de bile geçerli indeks
       const x = p.x + (q.x - p.x) * ((anim * .35 + i * .23) % 1), y = p.y + (q.y - p.y) * ((anim * .35 + i * .23) % 1);
       ctx.beginPath(); ctx.arc(x, y, Math.max(1, cam.scale * .04), 0, Math.PI * 2); ctx.fillStyle = 'rgba(235,252,255,.8)'; ctx.fill();
     }
     ctx.restore();
+  }
+
+  // "Geliştirilebilir" oku: yapı başına her karede upgradeInfo çalıştırmak yerine kayıt/saniye başına bir kez.
+  let upKey = ''; const upMemo = new Map<string, boolean>();
+  function upgradeOk(id: string, tms: number): boolean {
+    const k = `${getRev()}|${Math.floor(tms / 1000)}`;
+    if (k !== upKey) { upKey = k; upMemo.clear(); }
+    let v = upMemo.get(id);
+    if (v === undefined) { v = upgradeInfo(getSave(), id).ok; upMemo.set(id, v); }
+    return v;
   }
 
   function drawOverlays(buildings: readonly BuildingInst[], tms: number, anim: number): void {
@@ -822,14 +847,13 @@ function mountFarm(root: HTMLElement): () => void {
         const ic = iconImg(b.kind === 'lab' ? 'essence' : 'gold'); if (ic) ctx.drawImage(ic, x - 12, y - 12, 24, 24);
         if (bub.full) { ctx.beginPath(); ctx.arc(x, y, r + 3 + Math.sin(anim * 6) * 1.5, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,226,122,.9)'; ctx.lineWidth = 2; ctx.stroke(); }
       }
-      const upgrade = upgradeInfo(getSave(), b.id);
-      if (upgrade.ok && !sel) {
+      if (upgradeOk(b.id, tms) && !sel) {
         const bob = Math.sin(anim * 4 + b.x * 0.7 + b.y) * 2.5;
         const x = top.x, y = top.y - 42 + bob;
-        ctx.save();
-        ctx.shadowColor = 'rgba(54,190,72,.7)'; ctx.shadowBlur = 12;
+        ctx.save();   // shadowBlur mobilde çok pahalı: yarı saydam kalın kontur halo işini görür
         ctx.beginPath(); ctx.moveTo(x, y - 12); ctx.lineTo(x + 10, y - 1); ctx.lineTo(x + 4, y - 1); ctx.lineTo(x + 4, y + 9); ctx.lineTo(x - 4, y + 9); ctx.lineTo(x - 4, y - 1); ctx.lineTo(x - 10, y - 1); ctx.closePath();
-        ctx.fillStyle = '#7EE45F'; ctx.fill(); ctx.shadowBlur = 0; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+        ctx.lineJoin = 'round'; ctx.lineWidth = 9; ctx.strokeStyle = 'rgba(54,190,72,.35)'; ctx.stroke();
+        ctx.fillStyle = '#7EE45F'; ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
       }
     }
     for (let i = floats.length - 1; i >= 0; i--) {
@@ -888,7 +912,9 @@ function mountFarm(root: HTMLElement): () => void {
     life.setArmy(s.army.reserve);
     life.setWorkers(totalBuilders(s));
     life.setSites(s.farm.buildings);
-    life.update(dt, { reduced, quality: lifeQuality(s.settings.quality) });
+    const quality = resolveQuality(s.settings.quality);
+    life.update(dt, { reduced, quality });
+    if ((quality === 'low') !== lowTier) layout();   // cihaz yavaşlayınca çözünürlük tavanı 1'e iner
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(Hh * dpr)) layout();
     applyView(cam, view, W, Hh);
     ensureCaches();
@@ -902,7 +928,9 @@ function mountFarm(root: HTMLElement): () => void {
     // sahne: dekor + yapılar, arkadan öne
     type Item = { key: number; draw: () => void };
     const items: Item[] = [];
-    for (const d of decor) items.push({ key: cam.depth(d.x, d.y), draw: () => drawScenery(ctx, cam, d, theme, anim, worldStyle, season) });
+    // Ekran dışındaki dekor/canlılar çizilmez (tabanı ekranın dışında kalan yapı görünmez; kenar payı uzun ağaçlar için).
+    const mx = cam.scale * 4, onScreen = (x: number, y: number): boolean => { const p = cam.project(x, y, 0); return p.x > -mx && p.x < W + mx && p.y > -mx && p.y < Hh + mx * 0.5; };
+    for (const d of decor) { if (onScreen(d.x, d.y)) items.push({ key: cam.depth(d.x, d.y), draw: () => drawScenery(ctx, cam, d, theme, anim, worldStyle, season) }); }
     const fences = new Set(s.farm.buildings.filter(b => b.kind === 'fence').map(b => b.x + ',' + b.y));
     for (const b of s.farm.buildings) {
       if (place?.mode === 'move' && place.id === b.id) continue;
@@ -918,10 +946,10 @@ function mountFarm(root: HTMLElement): () => void {
       });
     }
     const lifeOpts = { t: anim, reduced };
-    for (const c of life.creatures) items.push({ key: creatureDepth(cam, c), draw: () => drawCreature(ctx, cam, life, c, lifeOpts) });
+    for (const c of life.creatures) { if (onScreen(c.x, c.y)) items.push({ key: creatureDepth(cam, c), draw: () => drawCreature(ctx, cam, life, c, lifeOpts) }); }
     items.sort((a, b) => a.key - b.key);
     for (const it of items) it.draw();
-    drawFarmWildlife(ctx, cam, decor, s.farm.buildings, s.ext?.livestock, anim, reduced, lifeQuality(s.settings.quality), worldStyle === 'living');
+    drawFarmWildlife(ctx, cam, decor, s.farm.buildings, s.ext?.livestock, anim, reduced, quality, worldStyle === 'living');
     if (!reduced) { drawSparks(ctx, cam, life.sparks); drawFireflies(ctx, cam, life.fireflies, anim); }
     if (decorPlace) { const q = decorPlace, valid = decorPlacementCheck().ok; groundRect(ctx, cam, q.x - 0.48, q.y - 0.48, 0.96, 0.96, valid ? 'rgba(74,190,103,.32)' : 'rgba(218,70,70,.38)', valid ? 'rgba(145,255,176,.9)' : 'rgba(255,130,130,.95)', 2); drawScenery(ctx, cam, { kind: q.kind as unknown as SceneryKind, x: q.x, y: q.y, s: 1.1, rot: q.rot }, theme, anim, worldStyle, season); }
     drawPlacement(s.farm.buildings, anim);

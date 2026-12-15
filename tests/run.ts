@@ -24,3 +24,6 @@ import './life.test';
 import './animal-motion.test';
 
 import './living-world.test';
+
+import './perf.test';
+import './server-maint.test';

@@ -19,7 +19,7 @@ function mockEnv(): Env {
           if (sql.includes('INSERT INTO player_saves')) {
             rows.set(String(values[0]), { save_json: String(values[1]), updated_at: Number(values[2]) });
           }
-          return { success: true, results: [] } as unknown as { success: boolean; results?: T[] };
+          return { success: true, results: [], meta: { changes: 1 } } as unknown as { success: boolean; results?: T[] };
         },
       };
       return statement;
@@ -51,7 +51,10 @@ test('Worker: kayıt doğrulaması, yazma ve okuma akışı', async () => {
     body: JSON.stringify({ save: saved }),
   }), env);
   assert.equal(put.status, 200);
-  assert.deepEqual(await put.json(), { ok: true, saved: true });
+  const putBody = await put.json() as { ok: boolean; saved: boolean; updatedAt: unknown };
+  assert.equal(putBody.ok, true);
+  assert.equal(putBody.saved, true);
+  assert.equal(typeof putBody.updatedAt, 'number');   // istemci bir sonraki yazmada X-Base-Updated-At olarak geri gönderir
 
   const get = await worker.fetch(new Request('https://arena.test/api/save', { headers: { 'X-Player-Id': PLAYER_ID } }), env);
   assert.equal(get.status, 200);

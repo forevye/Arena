@@ -145,14 +145,35 @@ export function drawSparks(ctx: CanvasRenderingContext2D, cam: IsoCamera, sparks
   ctx.globalAlpha = 1;
 }
 
+const glowCache = new Map<number, HTMLCanvasElement>();
+/** Yumuşak ışık lekesi: yarıçap başına bir kez çizilir, kareler arasında yeniden kullanılır (DOM yoksa null). */
+function glowSprite(R: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const r = Math.max(2, Math.round(R));
+  let cv = glowCache.get(r);
+  if (!cv) {
+    cv = document.createElement('canvas'); cv.width = cv.height = r * 2;
+    const g = cv.getContext('2d'); if (!g) return null;
+    const gr = g.createRadialGradient(r, r, 0, r, r, r);
+    gr.addColorStop(0, 'rgba(255,233,138,.55)'); gr.addColorStop(1, 'rgba(255,233,138,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, r * 2, r * 2);
+    glowCache.set(r, cv);
+  }
+  return cv;
+}
+
 export function drawFireflies(ctx: CanvasRenderingContext2D, cam: IsoCamera, flies: readonly Firefly[], t: number): void {
   if (!flies.length) return;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const spr = glowSprite(Math.max(5, cam.zPx * 0.28));
   for (const f of flies) {
     const w = fireflyPos(f, t), p = cam.project(w.x, w.y, w.z), pulse = 0.55 + 0.45 * Math.sin(t * 2.3 + f.phase * 5), R = Math.max(5, cam.zPx * 0.28);
-    const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
-    gr.addColorStop(0, `rgba(255,233,138,${0.55 * pulse})`); gr.addColorStop(1, 'rgba(255,233,138,0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fill();
+    if (spr) { ctx.globalAlpha = pulse; const h = spr.width / 2; ctx.drawImage(spr, p.x - h, p.y - h); ctx.globalAlpha = 1; }
+    else {
+      const gr = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+      gr.addColorStop(0, `rgba(255,233,138,${0.55 * pulse})`); gr.addColorStop(1, 'rgba(255,233,138,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, p.y, R, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.fillStyle = `rgba(255,233,138,${0.55 + 0.45 * pulse})`; ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
   }
   ctx.restore();

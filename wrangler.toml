@@ -3,6 +3,10 @@ main = "server/index.ts"
 compatibility_date = "2026-12-11"
 workers_dev = true
 
+# Günlük temizlik (03:17 UTC): süresi dolan oturum/kilit/deneme satırlarını siler. Cron Trigger ücretsiz planda vardır.
+[triggers]
+crons = ["17 3 * * *"]
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"

@@ -1,0 +1,16 @@
+# Cloudflare Workers Static Assets: bu dosya dist/ köküne kopyalanır (Vite public/ klasörü) ve yalnızca statik dosyaları etkiler.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  X-Frame-Options: SAMEORIGIN
+
+# Vite çıktısı içerik özetli (hash'li) dosya adı kullanır: bir kez indirilir, tekrar sorulmaz.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Her açılışta yeni sürüm kontrolü gerekenler.
+/sw.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache

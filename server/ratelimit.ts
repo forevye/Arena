@@ -10,12 +10,10 @@ export async function limitKey(prefix: 'n' | 'i' | 'r', value: string): Promise<
 
 /** Anahtarlardan herhangi biri kilitliyse kalan ms; değilse 0. */
 export async function lockedForMs(db: D1Database, keys: string[], now: number): Promise<number> {
-  let until = 0;
-  for (const key of keys) {
-    const row = await db.prepare('SELECT locked_until FROM login_attempts WHERE key = ?1 LIMIT 1').bind(key).first<{ locked_until: number }>();
-    if (row && row.locked_until > until) until = row.locked_until;
-  }
-  return Math.max(0, until - now);
+  if (!keys.length) return 0;
+  const marks = keys.map((_, i) => `?${i + 1}`).join(', ');   // tek sorgu: anahtar başına gidiş-dönüş yok
+  const row = await db.prepare(`SELECT MAX(locked_until) AS until FROM login_attempts WHERE key IN (${marks})`).bind(...keys).first<{ until: number | null }>();
+  return Math.max(0, (row?.until ?? 0) - now);
 }
 
 /** Tek ifadeyle (yarış güvenli) sayaç artırır; pencere dolduysa sıfırdan başlar, sınıra varınca kilitler. */

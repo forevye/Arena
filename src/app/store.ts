@@ -10,6 +10,9 @@ let storageOk = true;
 let timeOffset = 0;
 let saveTimer = 0;
 let notifyQueued = false;
+/** Kayıt her değiştiğinde artar (update/tick/import/reset). Çizim önbellekleri her karede JSON üretmek yerine bunu karşılaştırır. */
+let rev = 0;
+export const getRev = (): number => rev;
 const listeners = new Set<() => void>();
 const bus = new Map<string, Set<(arg: unknown) => void>>();
 
@@ -67,6 +70,7 @@ export function init(): { isNew: boolean; blocked: SaveBlock | null } {
   const loaded = load(t);
   const isNew = !loaded && !blocked;
   save = loaded ?? newSave(t);   // engelliyken yalnızca bellekte yer tutucu
+  rev++;
   tick();
   persistNow();
   window.addEventListener('pagehide', persistNow);
@@ -106,7 +110,7 @@ function notify(): void {
 /** Kaydı değiştir: `update(s => { s.res.gold += 5; })`. Dönen değeri geri verir. Dinleyiciler birleştirilerek bir kez çağrılır. */
 export function update<T>(fn: (s: SaveData) => T): T {
   const r = fn(save);
-  schedulePersist(); notify();
+  rev++; schedulePersist(); notify();
   return r;
 }
 export function subscribe(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
@@ -129,7 +133,7 @@ export function tick(): void {
   const done = tickBuildings(save, t);
   if (done.length) { changed = true; emit('buildingDone', done); }
   if (save.quests.day !== dayKey(t)) { ensureQuests(save, t, rng); changed = true; emit('questReset'); }
-  if (changed) { schedulePersist(); notify(); }
+  if (changed) { rev++; schedulePersist(); notify(); }
 }
 
 export function exportSave(): string { return blocked ? '' : JSON.stringify(save); }
@@ -141,12 +145,12 @@ export function importSave(text: string): { ok: boolean; reason?: string } {
   try { raw = JSON.parse(text); } catch { return { ok: false, reason: 'Geçerli bir kayıt değil.' }; }
   if (typeof raw !== 'object' || raw === null || (raw as { v?: unknown }).v !== 2) return { ok: false, reason: 'Bu kayıt sürümü desteklenmiyor.' };
   try { save = normalizeSave(raw, now()); } catch { return { ok: false, reason: 'Kayıt bozuk ya da daha yeni sürümden.' }; }
-  persistNow(); notify(); emit('imported');
+  rev++; persistNow(); notify(); emit('imported');
   return { ok: true };
 }
 export function resetSave(): void {
   if (blocked) return;
-  save = newSave(now());
+  save = newSave(now()); rev++;
   persistNow(); notify(); emit('imported');
 }
 
@@ -155,7 +159,7 @@ const dbg = (typeof location !== 'undefined' && /[?&]debug=1/.test(location.sear
 if (dbg) {
   (window as unknown as Record<string, unknown>).__cc = {
     save: () => save, update, now, rng,
-    skip: (ms: number) => { timeOffset += ms; tick(); notify(); },
+    skip: (ms: number) => { timeOffset += ms; rev++; tick(); notify(); },
     reset: resetSave,
   };
 }

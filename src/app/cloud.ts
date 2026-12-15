@@ -1,4 +1,5 @@
 import { exportSave, getSave, importSave, subscribe } from './store';
+import { nextDelayMs, payloadSig } from './sync-policy';
 
 type CloudState = 'local' | 'syncing' | 'synced' | 'offline' | 'error';
 let state: CloudState = 'local';
@@ -8,6 +9,12 @@ let inFlight = false;
 const listeners = new Set<() => void>();
 let cachedPlayerId: string | null = null;
 let queuedSync = false;
+/** Bu oturumda sunucudaki kayıtla bir kez karşılaştırıldı mı? Sonraki yazmalar GET'siz; çakışmayı sunucu 409 ile bildirir. */
+let reconciled = false;
+let baseUpdatedAt: number | null = null;   // sunucudaki satırın son bilinen updated_at değeri
+let lastSig = '';                          // en son başarılı yazılan kaydın parmak izi
+let lastPutAt = 0;
+let failures = 0;
 
 function setState(next: CloudState, text: string): void { state = next; message = text; for (const f of listeners) f(); }
 export function cloudStatus(): { state: CloudState; message: string; playerId: string } {
@@ -39,44 +46,69 @@ function playerId(): string {
   return cachedPlayerId;
 }
 
-async function requestSave(method: 'GET' | 'PUT'): Promise<Response> {
+async function requestSave(method: 'GET' | 'PUT', body = ''): Promise<Response> {
   const id = playerId();
   return fetch('/api/save', {
     method,
-    headers: { 'X-Player-Id': id, ...(method === 'PUT' ? { 'Content-Type': 'application/json' } : {}) },
-    ...(method === 'PUT' ? { body: JSON.stringify({ save: JSON.parse(exportSave()) }) } : {}),
+    headers: {
+      'X-Player-Id': id,
+      ...(method === 'PUT' ? { 'Content-Type': 'application/json' } : {}),
+      ...(method === 'PUT' && baseUpdatedAt !== null ? { 'X-Base-Updated-At': String(baseUpdatedAt) } : {}),
+    },
+    ...(method === 'PUT' ? { body: `{"save":${body}}` } : {}),   // exportSave() zaten JSON: yeniden ayrıştırıp serileştirme yok
     cache: 'no-store',
   });
+}
+
+/** PUT sonucunu işler: başarıda parmak izi ve sürüm güncellenir; 409'da sonraki turda yeniden karşılaştırılır. */
+async function putSave(body: string): Promise<'ok' | 'conflict'> {
+  const res = await requestSave('PUT', body);
+  if (res.status === 409) { reconciled = false; baseUpdatedAt = null; return 'conflict'; }
+  if (!res.ok) throw new Error(res.status === 429 ? 'Sunucu çok sık yazma istediğini bildirdi.' : 'Kayıt sunucuya yazılamadı.');
+  const data = await res.json().catch(() => ({})) as { updatedAt?: number };
+  if (typeof data.updatedAt === 'number') baseUpdatedAt = data.updatedAt;
+  lastSig = payloadSig(body); lastPutAt = Date.now();
+  return 'ok';
 }
 
 export async function syncNow(): Promise<boolean> {
   if (inFlight) { queuedSync = true; return false; }
   inFlight = true; setState('syncing', 'Bulut kaydı eşitleniyor…');
+  let retryAgain = false;
   try {
+    const body = exportSave();
+    if (!body) { setState('local', 'Kayıt korumada: bulut eşitlemesi beklemede.'); return false; }
+    if (reconciled) {
+      // Hızlı yol: değişen bir şey yoksa ağa hiç çıkma; varsa tek PUT (GET yok).
+      if (payloadSig(body) === lastSig) { setState('synced', 'Bulut kaydı güncel.'); failures = 0; return true; }
+      if ((await putSave(body)) === 'ok') { failures = 0; setState('synced', 'Bulut kaydı güncel.'); return true; }
+      retryAgain = true;   // başka cihaz yazmış: aşağıdaki tam karşılaştırmayı hemen yap
+    }
     const remote = await requestSave('GET');
     if (remote.status === 404) {
-      const saved = await requestSave('PUT');
-      if (!saved.ok) throw new Error('İlk kayıt sunucuya yazılamadı.');
+      baseUpdatedAt = null;
+      if ((await putSave(body)) !== 'ok') throw new Error('İlk kayıt sunucuya yazılamadı.');
     } else if (remote.ok) {
-      const data = await remote.json() as { save?: { lastSeen?: number } };
+      const data = await remote.json() as { save?: { lastSeen?: number }; updatedAt?: number };
       const local = getSave();
+      baseUpdatedAt = typeof data.updatedAt === 'number' ? data.updatedAt : null;
       if (data.save && Number(data.save.lastSeen ?? 0) > local.lastSeen) {
         importSave(JSON.stringify(data.save));
-      } else {
-        const saved = await requestSave('PUT');
-        if (!saved.ok) throw new Error('Kayıt sunucuya yazılamadı.');
-      }
+        lastSig = payloadSig(exportSave());
+      } else if ((await putSave(body)) !== 'ok') throw new Error('Kayıt başka bir cihazda değişti; yeniden denenecek.');
     } else throw new Error(`Sunucu yanıtı: ${remote.status}`);
+    reconciled = true; failures = 0; retryAgain = false;
     setState('synced', 'Bulut kaydı güncel.'); return true;
   } catch (e) {
+    failures++;
     const text = e instanceof Error ? e.message : 'Bağlantı kurulamadı.';
     setState('offline', `Yerel kayıt çalışıyor; bulut eşitlemesi beklemede. ${text}`); return false;
   } finally {
     inFlight = false;
-    if (queuedSync) {
+    if (queuedSync || failures > 0 || retryAgain) {
       queuedSync = false;
       if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(() => { void syncNow(); }, 300);
+      timer = window.setTimeout(() => { void syncNow(); }, failures > 0 ? nextDelayMs(Date.now(), lastPutAt, failures) : 300);
     }
   }
 }
@@ -85,7 +117,7 @@ export async function initCloudSync(): Promise<void> {
   if (location.protocol === 'file:') { setState('local', 'Yerel dosya modu: bulut eşitlemesi bu adreste çalışmaz.'); return; }
   subscribe(() => {
     if (timer) window.clearTimeout(timer);
-    timer = window.setTimeout(() => { void syncNow(); }, 2500);
+    timer = window.setTimeout(() => { void syncNow(); }, nextDelayMs(Date.now(), lastPutAt, failures));
   });
   window.addEventListener('online', () => { void syncNow(); });
   try {

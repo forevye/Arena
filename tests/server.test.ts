@@ -14,7 +14,7 @@ import { PROTECTION_MS, PROTECTED_DAILY_ATTACKS } from '../shared/contract/v3';
 import { createNetClient } from '../src/net/client';
 
 const MIG = (f: string): string => readFileSync(fileURLToPath(new URL(`../migrations/${f}`, import.meta.url)), 'utf8');
-const MIGRATIONS = ['0001_create_player_saves.sql', '0002_accounts_world.sql'];
+const MIGRATIONS = ['0001_create_player_saves.sql', '0002_accounts_world.sql', '0003_indexes_cleanup.sql'];
 const DAY = 24 * 3600 * 1000;
 const T0 = Date.UTC(2026, 11, 1, 12, 0, 0);
 const PW = 'sağlam-parola-1';

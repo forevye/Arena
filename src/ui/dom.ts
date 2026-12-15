@@ -1,3 +1,4 @@
+import { reportFrame } from '../app/perf';
 // Çok küçük DOM yardımcıları (framework yok). Metinler HER ZAMAN textContent ile eklenir (XSS güvenli).
 export type Child = Node | string | number | null | undefined | false | Child[];
 export interface Props {
@@ -47,14 +48,20 @@ export function tap(el: HTMLElement, fn: (e: Event) => void): void {
   el.addEventListener('click', fn);
 }
 
-/** requestAnimationFrame döngüsü; dönen fonksiyon durdurur. dt saniye (üst sınır 0.1). */
+/**
+ * requestAnimationFrame döngüsü; dönen fonksiyon durdurur. dt saniye, 0..0.1 aralığında.
+ * - İlk karenin rAF zaman damgası döngü kurulduğu andan ÖNCE olabilir: dt/t eksiye düşmesin (eksi zaman dizi indekslerini bozuyordu).
+ * - Sonraki kare, `fn` çalışmadan ÖNCE planlanır ve `fn` hataları yakalanır: tek bir hata döngüyü sonsuza dek öldürüp ekranı dondurmasın.
+ */
 export function loop(fn: (dt: number, t: number) => void): () => void {
-  let raf = 0, last = performance.now(), t0 = last, on = true;
+  let raf = 0, last = performance.now(), t0 = last, on = true, errors = 0;
   const f = (now: number): void => {
     if (!on) return;
-    const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    fn(dt, (now - t0) / 1000);
     raf = requestAnimationFrame(f);
+    reportFrame(now - last, now);
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+    try { fn(dt, Math.max(0, (now - t0) / 1000)); }
+    catch (e) { if (errors++ < 5) console.error(e); }   // günlük taşmasın: ilk 5 hata
   };
   raf = requestAnimationFrame(f);
   return () => { on = false; cancelAnimationFrame(raf); };

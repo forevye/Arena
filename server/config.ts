@@ -27,6 +27,10 @@ export const CONFIG = {
   register: { perIp: { windowMs: HOUR, max: 10, lockMs: HOUR } },
   neighbors: { defaultRadius: 3, maxRadius: 6, limit: 60 },
   plotMaxTries: 64,
+  /** /api/save: aynı oyuncu için iki yazma arasındaki en kısa süre (D1 ücretsiz yazma kotasını korur). */
+  saveMinGapMs: 2000,
+  /** Bitmiş saldırı kayıtları bu kadar gün saklanır, sonra günlük temizlikte silinir. */
+  attackLogDays: 30,
   bodyMaxBytes: 4096,
   levelMax: 200,
   trophiesMax: 100_000,
