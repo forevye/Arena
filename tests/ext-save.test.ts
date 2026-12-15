@@ -24,7 +24,7 @@ function richExt() {
   e.trade.stall[1] = { item: 'bread', qty: 4, price: 30, soldAt: 7000 };
   e.trade.caravan = { order: { id: 'c1', need: { flour: 6 }, gold: 400, xp: 40 }, endsAt: 99000 };
   e.trade.nextId = 5;
-  e.world = { seed: 77, day: '2026-12-13', attacksToday: 2, lastAttackAt: { p1: 1000, p2: 2000 } };
+  e.world = { ...e.world, seed: 77, day: '2026-12-13', attacksToday: 2, lastAttackAt: { p1: 1000, p2: 2000 }, ownedLand: ['w1_0'], style: 'gothic', decorations: [{ id: 'tree-1', kind: 'cherry_tree', x: 4, y: 5, plantedAt: 1000, readyAt: 2000, harvests: 1 }], assetInventory: { apple_tree: 2 }, harvests: { cherry: 4, fruit_juice: 1 } };
   return e;
 }
 
@@ -34,6 +34,10 @@ test('newSave: ext = defaultExt(seed); tohum aynı seed ile eşleşir', () => {
   assert.deepEqual(newSave(1000, 42).ext, defaultExt(42));
   assert.equal(s.ext!.garden.fields.length, START_FIELDS);
   assert.equal(s.ext!.trade.stall.length, 4);
+  assert.equal(s.ext!.world.style, 'living');
+  assert.deepEqual(s.ext!.world.decorations, []);
+  assert.deepEqual(s.ext!.world.assetInventory, {});
+  assert.deepEqual(s.ext!.world.harvests, {});
   assert.equal(s.v, 2);
   assert.equal(SAVE_KEY, 'cc2');
   // iki ayrı kayıt ext nesnesini paylaşmaz
@@ -61,7 +65,7 @@ test('v0.1 kaydı: ext oluşur; kayıtta ext varsa temizlenip korunur', () => {
   raw.ext.garden.inventory.fake = 9;
   raw.ext.garden.fields[0].crop = 'ceviz';
   const b = normalizeSave(raw, 1);
-  assert.deepEqual(b.ext!.garden.inventory, { ash_wheat: 5, flour: 3, potion: 0 });
+  assert.deepEqual(b.ext!.garden.inventory, { ash_wheat: 5, flour: 3, potion: 0, cherry: 4, fruit_juice: 1 });
   assert.equal(b.ext!.garden.fields[0], null);
   assert.equal(b.ext!.world.seed, 77);
   assert.deepEqual(migrateLegacy({ gold: 1, ext: 'bozuk' }, 3).ext, defaultExt((3 ^ 0x9e3779b9) >>> 0));
@@ -70,7 +74,10 @@ test('v0.1 kaydı: ext oluşur; kayıtta ext varsa temizlenip korunur', () => {
 test('geçerli ext olduğu gibi korunur', () => {
   const raw = { ...newSave(1000), ext: richExt() };
   const s = normalizeSave(clone(raw), 2000);
-  assert.deepEqual(s.ext, richExt());
+  const expected = richExt();
+  expected.garden.inventory.cherry = 4; expected.garden.inventory.fruit_juice = 1;
+  expected.world.harvests = {};
+  assert.deepEqual(s.ext, expected);
 });
 
 test('bozuk ext: tür hataları çökertmez, varsayılana düşer', () => {
@@ -109,7 +116,7 @@ test('tarla ve depo: tanınmayan bitki/eşya atılır, sayılar sınırlanır', 
 
 test('tarla sayısı 12 ile sınırlı, en az başlangıç sayısı kadar', () => {
   const raw: any = noExtSave();
-  raw.ext = { garden: { fields: Array.from({ length: 40 }, () => ({ crop: 'ash_wheat', plantedAt: 1 })) } };
+  raw.ext = { garden: { fields: Array.from({ length: 120 }, () => ({ crop: 'ash_wheat', plantedAt: 1 })) } };
   assert.equal(normalizeSave(raw, 2).ext!.garden.fields.length, MAX_FIELDS);
   raw.ext.garden.fields = [{ crop: 'ash_wheat', plantedAt: 1 }];
   const f = normalizeSave(raw, 2).ext!.garden.fields;
@@ -235,7 +242,14 @@ test('gidiş-dönüş: kaydet → yükle aynı veri (oyun işlevleriyle değişm
   assert.ok(addItem(s, 'flour', 4) && takeItems(s, { flour: 7 })); // 3+4-7 = 0 → sıfır girdisi kalır
   assert.equal(s.ext.garden.inventory.flour, 0);
   const first = normalizeSave(clone(s), 2000);
-  assert.deepEqual(first.ext, s.ext);
+  const expected = clone(s.ext!);
+  expected.garden.inventory.cherry = 4; expected.garden.inventory.fruit_juice = 1;
+  expected.world.harvests = {};
+  assert.deepEqual(first.ext, expected);
+  assert.equal(first.ext!.world.style, 'gothic');
+  assert.deepEqual(first.ext!.world.decorations, s.ext!.world.decorations);
+  assert.deepEqual(first.ext!.world.assetInventory, s.ext!.world.assetInventory);
+  assert.deepEqual(first.ext!.world.harvests, {});
   assert.deepEqual(roundTrip(first, 2000), first);
   assert.deepEqual(parseSave(JSON.stringify(first), 2000), first);
   // eski kayıttan çıkan sonuç da kararlıdır
@@ -245,7 +259,7 @@ test('gidiş-dönüş: kaydet → yükle aynı veri (oyun işlevleriyle değişm
 
 test('bozuk/gelecek sürüm koruması aynen: ext ne olursa olsun', () => {
   assert.throws(() => normalizeSave({ ...newSave(1), v: 3 }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'future');
-  assert.throws(() => normalizeSave({ ...newSave(1), contentRev: 3 }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'future');
+  assert.throws(() => normalizeSave({ ...newSave(1), contentRev: 6 }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'future');
   assert.throws(() => normalizeSave({ ...newSave(1), farm: { buildings: [] }, ext: richExt() }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'corrupt');
   assert.throws(() => normalizeSave({ ext: richExt() }, 2), SaveBlockedError);
   assert.equal(parseSave(JSON.stringify({ ...newSave(1), v: 9 }), 1), null);

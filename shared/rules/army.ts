@@ -125,3 +125,32 @@ export class ReserveTracker {
   }
   snapshot(): Reserve { return { ...this.remaining }; }
 }
+
+
+/** Garnizon, ordunun içinden ayrılan savunma birliğidir; saldırı ordusunda aynı asker ikinci kez kullanılamaz. */
+export const MAX_GARRISON = 6;
+export function garrisonTotal(garrison: Reserve = {}): number { return armyTotal(garrison); }
+export function setGarrisonCount(save: SaveData, id: string, count: number): { ok: boolean; reason?: string } {
+  const card = CARD_MAP[id];
+  if (!card || !isTroop(card)) return { ok: false, reason: 'Garnizona yalnızca birlik kartı koyabilirsin.' };
+  if (!owns(save, id)) return { ok: false, reason: 'Bu birlik kartına sahip değilsin.' };
+  if (!Number.isInteger(count) || count < 0) return { ok: false, reason: 'Geçersiz birlik sayısı.' };
+  const available = save.army.reserve[id] ?? 0;
+  if (count > available) return { ok: false, reason: `Orduda yalnızca ${available} ${card.name} var.` };
+  const current = save.army.garrison ?? {};
+  const others = armyTotal(Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
+  if (others + count > MAX_GARRISON) return { ok: false, reason: `Garnizonda en fazla ${MAX_GARRISON} birlik olabilir.` };
+  const next = { ...current };
+  if (count) next[id] = count; else delete next[id];
+  save.army.garrison = next;
+  return { ok: true };
+}
+/** Baskına götürülebilecek birlikler: garnizona atanmış olanlar çıkarılır. */
+export function attackReserve(save: SaveData): Reserve {
+  const out: Reserve = {};
+  for (const [id, n] of Object.entries(save.army.reserve)) {
+    const left = Math.max(0, n - (save.army.garrison?.[id] ?? 0));
+    if (left) out[id] = left;
+  }
+  return out;
+}

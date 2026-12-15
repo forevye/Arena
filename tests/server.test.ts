@@ -24,11 +24,17 @@ function fakeD1(sql: DatabaseSync): D1Database {
   return {
     prepare(query: string): D1Statement {
       let params: SQLInputValue[] = [];
+      // Node's built-in SQLite binds ?1 differently from Cloudflare D1. Convert
+      // numbered placeholders to positional ? while preserving repeated indexes.
+      const positional = () => {
+        const indexes = [...query.matchAll(/\?(\d+)/g)].map(m => Number(m[1]) - 1);
+        return { sql: query.replace(/\?\d+/g, '?'), args: indexes.length ? indexes.map(i => params[i]) : params };
+      };
       const st: D1Statement = {
         bind(...v: unknown[]) { params = v as SQLInputValue[]; return st; },
-        async first<T>() { const r = sql.prepare(query).get(...params); return r ? ({ ...r } as T) : null; },
-        async all<T>() { return { success: true, results: sql.prepare(query).all(...params).map(r => ({ ...r }) as T) }; },
-        async run() { const i = sql.prepare(query).run(...params); return { success: true, meta: { changes: Number(i.changes) } }; },
+        async first<T>() { const p = positional(); const r = sql.prepare(p.sql).get(...p.args); return r ? ({ ...r } as T) : null; },
+        async all<T>() { const p = positional(); return { success: true, results: sql.prepare(p.sql).all(...p.args).map(r => ({ ...r }) as T) }; },
+        async run() { const p = positional(); const i = sql.prepare(p.sql).run(...p.args); return { success: true, meta: { changes: Number(i.changes) } }; },
       };
       return st;
     },

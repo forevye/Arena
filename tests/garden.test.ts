@@ -90,22 +90,22 @@ test('dolu ambar: hasat reddedilir, ekin tarlada kalır', () => {
   assert.equal(totalItems(s), siloCapacity(0));
 });
 
-test('ambar yükseltme: yetersiz altın ve en çok 5 seviye', () => {
+test('ambar yükseltme: yetersiz altın ve en çok 20 seviye', () => {
   const s = fresh(1, 100);
   rejects(s, () => upgradeSilo(s), /altın/);
-  s.res.gold = 100_000;
+  s.res.gold = 500_000;
   for (let i = 0; i < MAX_SILO_LEVEL; i++) assert.equal(upgradeSilo(s).ok, true);
-  assert.equal(ensureExt(s).garden.siloLevel, 5);
+  assert.equal(ensureExt(s).garden.siloLevel, MAX_SILO_LEVEL);
   assert.equal(siloUpgradeCost(s), null);
   rejects(s, () => upgradeSilo(s), /en üst/);
 });
 
-test('yeni tarla: seviye ve altın şartı, 6’dan 12’ye', () => {
+test('yeni tarla: seviye ve altın şartı, 6’dan 96 parsele kadar kademeli açılır', () => {
   const s = fresh(1, 100_000);
   rejects(s, () => unlockField(s), /seviye 2/);
-  s.profile.level = 30; s.res.gold = 0;
+  s.profile.level = 100; s.res.gold = 0;
   rejects(s, () => unlockField(s), /altın/);
-  s.res.gold = 100_000;
+  s.res.gold = 100_000_000;
   for (let i = START_FIELDS; i < MAX_FIELDS; i++) assert.equal(unlockField(s).ok, true);
   assert.equal(ensureExt(s).garden.fields.length, MAX_FIELDS);
   assert.equal(nextFieldUnlock(s), null);

@@ -20,3 +20,7 @@ import './world-view.test';
 import './world.test';
 import './garden-view.test';
 import './life.test';
+
+import './animal-motion.test';
+
+import './living-world.test';

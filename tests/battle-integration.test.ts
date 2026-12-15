@@ -37,10 +37,12 @@ test('Claude 11 kayıt kurulumu geçerli Main kaydıyla gerçek arena ve baskın
   assert.ok(['fight', 'countdown'].includes(arenaSim.phase));
 
   const foe = generateOpponents(save, 2_000, mulberry32(8))[0];
-  const raid = raidSetup(save, foe, botFarm);
+  const raid = raidSetup(save, foe, botFarm, botSide);
   const raidSim = connectedRaidSim(raid);
   assert.equal(raidSim.phase, 'deploy');
   assert.ok(raidSim.buildings.length > 0);
+  assert.ok(raid.garrison && Object.values(raid.garrison.reserve).reduce((a, b) => a + b, 0) <= 10);
+  assert.ok(raidSim.units.some(u => u.team === 1), 'hedef ülkenin garnizon birlikleri gerçek savaş birimi olarak doğmalı');
   assert.ok(raidSim.reserveLeft && Object.values(raidSim.reserveLeft).reduce((a, b) => a + b, 0) <= 10);
 
   const defense = defenseSetup(save, bot, mulberry32(9), botSide);

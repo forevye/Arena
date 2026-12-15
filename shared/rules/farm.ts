@@ -22,7 +22,9 @@ export const GRID_H: number = RAID.gridH;
 
 export interface FarmBounds { min: number; max: number }
 export const farmBounds = (areaLevel: number = 0): FarmBounds => {
-  const level = Math.max(0, Math.min(2, Math.floor(areaLevel)));
+  // Ana üs adası 16×16 çizilir; iki açılabilir halka bu görsel zeminin sınırları içindedir.
+  // Daha geniş ülke arazisi, dünya haritasındaki satın alınabilir parsellerle devam eder.
+  const level = Math.max(0, Math.min(2, Math.floor(Number.isFinite(areaLevel) ? areaLevel : 0)));
   return { min: BUILD_MIN - level, max: BUILD_MAX + level };
 };
 
@@ -227,14 +229,19 @@ export function collect(save: SaveData, id: string, now: number): Result & { gol
   return { ok: true, gold: 0, essence: avail };
 }
 
-/** Üs alanı genişletme bedelleri; ilk seviye 2..14 alanını 1..15'e çıkarır. */
+/** İlk iki genişletme eski fiyatları korur; devamında maliyet kademeli artar. */
 export const FARM_EXPANSION_COSTS = B.farm.expansionCosts;
 export interface ExpansionInfo extends Result { currentLevel: number; nextLevel: number; cost: number; maxed: boolean }
+export function farmExpansionCost(currentLevel: number): number {
+  const level = Math.max(0, Math.floor(currentLevel));
+  if (level < FARM_EXPANSION_COSTS.length) return FARM_EXPANSION_COSTS[level];
+  return Number.POSITIVE_INFINITY;
+}
 
 export function expansionInfo(save: Pick<SaveData, 'farm' | 'res'>): ExpansionInfo {
-  const currentLevel = Math.max(0, Math.min(2, save.farm.areaLevel ?? 0));
-  if (currentLevel >= 2) return { ok: false, reason: 'Üs alanın en geniş seviyede.', currentLevel, nextLevel: 2, cost: 0, maxed: true };
-  const cost = FARM_EXPANSION_COSTS[currentLevel];
+  const currentLevel = Math.max(0, Math.min(2, Math.floor(save.farm.areaLevel ?? 0)));
+  if (currentLevel >= 2) return { ok: false, reason: 'Genişletme sınırına ulaşıldı.', currentLevel, nextLevel: currentLevel, cost: 0, maxed: true };
+  const cost = farmExpansionCost(currentLevel);
   if (save.res.gold < cost) return { ok: false, reason: `Genişletmek için ${cost} altın gerekiyor.`, currentLevel, nextLevel: currentLevel + 1, cost, maxed: false };
   return { ok: true, currentLevel, nextLevel: currentLevel + 1, cost, maxed: false };
 }
@@ -243,7 +250,7 @@ export function expandFarm(save: SaveData): ExpansionInfo {
   const info = expansionInfo(save);
   if (!info.ok) return info;
   save.res.gold -= info.cost;
-  save.farm.areaLevel = info.nextLevel as 1 | 2;
+  save.farm.areaLevel = info.nextLevel;
   return info;
 }
 

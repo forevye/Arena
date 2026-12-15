@@ -46,7 +46,7 @@ const failsWithoutChange = (s: ReturnType<typeof mk>, fn: () => { ok: boolean; r
 
 test('Tarifler: değirmen buğdaydan un, fırın undan ekmek, kazan mantar+gülden iksir yapar', () => {
   const f = Object.fromEntries(factories().map(x => [x.id, x]));
-  assert.deepEqual(Object.keys(f).sort(), ['bakery', 'cauldron', 'mill']);
+  assert.deepEqual(Object.keys(f).sort(), ['bakery', 'cauldron', 'dairy', 'feedmill', 'mill']);
   assert.equal(f.mill.output, 'flour'); assert.deepEqual(Object.keys(f.mill.input), ['ash_wheat']);
   assert.equal(f.bakery.output, 'bread'); assert.deepEqual(Object.keys(f.bakery.input), ['flour']);
   assert.equal(f.cauldron.output, 'potion'); assert.deepEqual(Object.keys(f.cauldron.input).sort(), ['blood_rose', 'moon_mushroom']);

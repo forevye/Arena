@@ -8,7 +8,7 @@ import type { SaveData } from '../shared/types';
 import { BOT_REBUILD_MS, PROTECTED_DAILY_ATTACKS, PROTECTION_MS, defaultExt, type WorldPlot } from '../shared/contract/v3';
 import { BOTS, CARD_MAP, REGIONS } from '../shared/rules/data';
 import { newSave } from '../shared/save';
-import { BLOCK_SIZE, attacksLeftToday, canAttack, protectionLeftMs, recordAttack, ringOf, worldPlots } from '../shared/world';
+import { BLOCK_SIZE, attacksLeftToday, canAttack, canClaimLand, claimLand, landExpansionCost, protectionLeftMs, recordAttack, ringOf, worldPlotAt, worldPlots, worldPlotsAround } from '../shared/world';
 import { botFarm } from '../src/sim/bots';
 
 const HOUR = 3600 * 1000;
@@ -60,6 +60,34 @@ test('yapı: 10×10 parsel, her 2×2 mahalle tam, oyuncu merkezde, 10 bot', () =
   assert.ok([...blocks.values()].every(n => n === BLOCK_SIZE * BLOCK_SIZE));
   assert.equal(plots.filter(p => p.kind === 'bot').length, 10);
   assert.ok(plots.some(p => p.kind === 'empty'));
+});
+
+
+
+test('sonsuz dünya koordinatları aynı tohumda sabit, kamera bölgesi kadar üretilir', () => {
+  const s = fresh(991);
+  const a = worldPlotAt(s, 120_000, -85_000, T0);
+  const b = worldPlotAt(s, 120_000, -85_000, T0);
+  assert.deepEqual(a, b);
+  const nearby = worldPlotsAround(s, T0, 120_000, -85_000, 4);
+  assert.equal(nearby.length, 81);
+  assert.ok(nearby.some(p => p.id === a.id));
+});
+
+test('bitişik boş dünya arazisi altınla satın alınır ve kayıtlı kalır', () => {
+  const s = fresh(992);
+  s.res.gold = 100_000;
+  const adjacent = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+  const target = adjacent.map(([x, y]) => worldPlotAt(s, x, y, T0)).find(p => p.kind === 'empty');
+  assert.ok(target, 'başlangıç parselinin en az bir yanı boş olmalı');
+  const before = s.res.gold;
+  const check = canClaimLand(s, target!.id);
+  assert.equal(check.ok, true);
+  const bought = claimLand(s, target!.id);
+  assert.equal(bought.ok, true);
+  assert.equal(s.res.gold, before - check.cost!);
+  assert.equal(worldPlotAt(s, target!.gx, target!.gy, T0).kind, 'land');
+  assert.equal(landExpansionCost(s), 460);
 });
 
 test('oyuncu parseli profilden gelir', () => {
@@ -211,7 +239,7 @@ test('başarısız kontroller ve geçersiz kayıtlar kaydı değiştirmez; Türk
   }
   for (const id of [me, empty, 'yok', '']) recordAttack(s, id, T0);
   assert.equal(JSON.stringify(s), before);
-  assert.match(canAttack(s, me, T0).reason!, /Kendi hisarına/);
+  assert.match(canAttack(s, me, T0).reason!, /Kendi toprağına/);
 });
 
 test('kural dosyalarında Date.now() ve Math.random() yok', () => {

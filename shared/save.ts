@@ -1,4 +1,4 @@
-// Kayıt oluşturma, sürüm göçü (v1 → v2) ve içe aktarılan verinin temizlenmesi
+// Kayıt oluşturma, sürüm göçü ve içe aktarılan verinin temizlenmesi
 import type { BuildingInst, BuildingKind, BotFarmSave, ChestSlot, ChestType, SaveData } from './types';
 import { mulberry32, type Rng } from './rng';
 import { B, BUILDING_MAP, CARD_MAP, DECK_SIZE, MAX_TROOPS, isTroop } from './rules/data';
@@ -6,26 +6,28 @@ import { defaultFarm, canPlace, farmBounds, isProducer, levelDef } from './rules
 import { addChest, ensureQuests } from './rules/progress';
 import { armyTotal, checkDeck, sanitizeReserveToDeck, suggestReserve } from './rules/army';
 import {
-  CROP_IDS, ITEM_IDS, MAX_FIELDS, MAX_SILO_LEVEL, START_FIELDS, defaultExt, siloCapacity,
-  type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState,
+  ANIMAL_IDS, CROP_IDS, ITEM_IDS, MAX_FIELDS, MAX_SILO_LEVEL, START_FIELDS, defaultExt, siloCapacity,
+  FARM_PRODUCT_IDS, type AnimalId, type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState, type LandDevelopment, type LivestockPen, type ResearchId, type FarmAssetId, type FarmDecoration, type FarmHarvestId, type FarmBiome, type FarmCraftJob,
 } from './contract/v3';
 
 export const SAVE_KEY = 'cc2';
 export const LEGACY_KEY = 'cc';
-export const CONTENT_REV = 2;
+export const CONTENT_REV = 5;
 export const BACKUP_KEY = 'cc2.bak';
 export const LEGACY_CARD_IDS: Readonly<Record<string, string>> = {
   goat: 'dreadguard', pig: 'sigil_mage', cow: 'oathknight', chicken: 'veilarcher', zebra: 'miregoblin', sheep: 'bonecaller', duck: 'plaguealchemist', horse: 'hellbrute', fox: 'shadeassassin', bear: 'obsidiangolem',
 };
 /** save.ext temizliğinin sınırları (sözleşmedeki MAX_FIELDS / MAX_SILO_LEVEL ayrıca kullanılır). */
 export const EXT_LIMITS = {
-  jobs: 30, orders: 10, stall: 4, lastAttackAt: 200,
+  jobs: 30, orders: 10, stall: 4, lastAttackAt: 200, ownedLand: 10_000,
   id: 32, plotId: 64, day: 12,
-  qty: siloCapacity(MAX_SILO_LEVEL), price: 1e6, gold: 1e6, xp: 1e5, nextId: 1e9, attacksToday: 1000,
+  qty: siloCapacity(MAX_SILO_LEVEL), decorations: 64, price: 1e6, gold: 1e6, xp: 1e5, nextId: 1e9, attacksToday: 1000,
   maxTime: 8.64e15, // Date'in üst sınırı
 } as const;
-const FACTORY_IDS: readonly FactoryId[] = ['mill', 'bakery', 'cauldron'];
-const GOOD_IDS: readonly GoodId[] = ['flour', 'bread', 'potion'];
+const FACTORY_IDS: readonly FactoryId[] = ['mill', 'bakery', 'cauldron', 'feedmill', 'dairy'];
+const GOOD_IDS: readonly GoodId[] = ['flour', 'bread', 'potion', 'feed', 'cheese'];
+const RESEARCH_IDS: readonly ResearchId[] = ['crop_science', 'animal_husbandry', 'mechanization', 'trade_network', 'fortification', 'storage'];
+const LAND_USES: readonly LandDevelopment[] = ['field', 'pasture', 'workshop', 'storage', 'decor'];
 const UNSAFE_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
 
 export type SaveStatus = 'ok' | 'legacy' | 'future' | 'corrupt';
@@ -159,7 +161,7 @@ function cleanStall(raw: unknown): StallSlot | null {
   return item === null || !n || !price || soldAt === null ? null : { item, qty: n, price, soldAt };
 }
 
-function cleanGarden(raw: unknown, fb: GardenState): GardenState {
+function cleanGarden(raw: unknown, fb: GardenState, researchStorage = false): GardenState {
   if (!isObj(raw)) return fb;
   const fields: GardenState['fields'] = Array.isArray(raw.fields) ? raw.fields.slice(0, MAX_FIELDS).map(f => {
     const crop = isObj(f) ? pickId<CropId>(CROP_IDS, f.crop) : null, plantedAt = isObj(f) ? tm(f.plantedAt) : null;
@@ -167,26 +169,31 @@ function cleanGarden(raw: unknown, fb: GardenState): GardenState {
   }) : [];
   while (fields.length < START_FIELDS) fields.push(null); // en az başlangıç tarlaları
   const siloLevel = int(raw.siloLevel, 0, 0, MAX_SILO_LEVEL);
+  const landStorage = int(raw.landStorage, 0, 0, 2000);
   const inventory: GardenState['inventory'] = {};
-  let room = siloCapacity(siloLevel);
+  let room = siloCapacity(siloLevel, landStorage + (researchStorage ? 100 : 0));
   if (isObj(raw.inventory)) for (const id of ITEM_IDS) {
     if (!Object.hasOwn(raw.inventory, id)) continue;
     const n = qty(raw.inventory[id], room);
     if (n === null) continue;
     inventory[id] = n; room -= n; // toplam depo kapasitesini aşamaz
   }
-  return { fields, inventory, siloLevel };
+  return { fields, inventory, siloLevel, landStorage };
 }
 function cleanTrade(raw: unknown, fb: TradeState): TradeState {
   if (!isObj(raw)) return fb;
   const stall: TradeState['stall'] = Array.from({ length: EXT_LIMITS.stall }, (_, i) => Array.isArray(raw.stall) ? cleanStall(raw.stall[i]) : null);
   const co = isObj(raw.caravan) ? cleanOrder(raw.caravan.order) : null, endsAt = isObj(raw.caravan) ? tm(raw.caravan.endsAt) : null;
+  const mastery: Partial<Record<FactoryId, number>> = {};
+  if (isObj(raw.mastery)) for (const id of FACTORY_IDS) {
+    if (Object.hasOwn(raw.mastery, id)) mastery[id] = int(raw.mastery[id], 0, 0, 1e7);
+  }
   return {
     jobs: cleanList(raw.jobs, EXT_LIMITS.jobs, cleanJob),
     orders: cleanList(raw.orders, EXT_LIMITS.orders, cleanOrder),
     stall,
     caravan: co && endsAt !== null ? { order: co, endsAt } : null,
-    nextId: int(raw.nextId, fb.nextId, 1, EXT_LIMITS.nextId),
+    nextId: int(raw.nextId, fb.nextId, 1, EXT_LIMITS.nextId), mastery,
   };
 }
 function cleanWorld(raw: unknown, fb: WorldState): WorldState {
@@ -199,15 +206,89 @@ function cleanWorld(raw: unknown, fb: WorldState): WorldState {
   // sınırı aşarsa en yeni saldırılar kalır (koruma süreleri bozulmasın)
   attacks.sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   const seed = typeof raw.seed === 'number' && Number.isFinite(raw.seed) ? Math.round(raw.seed) >>> 0 : fb.seed;
-  return {
+  const ownedLand = Array.isArray(raw.ownedLand)
+    ? Array.from(new Set(raw.ownedLand.filter((v): v is string => typeof v === 'string' && /^w-?\d+_-?\d+$/.test(v) && v.length <= EXT_LIMITS.plotId))).slice(0, EXT_LIMITS.ownedLand)
+    : [];
+  const landUse: Record<string, LandDevelopment> = {};
+  if (isObj(raw.landUse)) for (const [id, use] of Object.entries(raw.landUse)) {
+    if (ownedLand.includes(id) && LAND_USES.includes(use as LandDevelopment) && Object.keys(landUse).length < EXT_LIMITS.ownedLand) landUse[id] = use as LandDevelopment;
+  }
+  const ASSETS: readonly FarmAssetId[] = ['cherry_tree', 'apple_tree', 'peach_tree', 'pear_tree', 'orange_tree', 'plum_tree', 'oak_tree', 'willow_tree', 'flower_bed', 'lavender_bed', 'river', 'waterfall', 'wood_bridge', 'stone_bridge', 'watermill', 'lily_pond', 'duck_pond', 'fountain', 'fishing_pier', 'stone_path', 'dirt_path', 'gravel_path', 'wood_walkway', 'spring_arch', 'summer_lantern', 'autumn_bale', 'winter_lights'];
+  const HARVESTS: readonly FarmHarvestId[] = FARM_PRODUCT_IDS;
+  const decorations: FarmDecoration[] = [];
+  if (Array.isArray(raw.decorations)) for (const item of raw.decorations) {
+    if (decorations.length >= EXT_LIMITS.decorations || !isObj(item) || typeof item.id !== 'string' || !item.id.trim() || item.id.length > 80 || !ASSETS.includes(item.kind as FarmAssetId)) continue;
+    const x = num(item.x, -1, 0, 16), y = num(item.y, -1, 0, 16), plantedAt = tm(item.plantedAt), readyAt = tm(item.readyAt);
+    if (x < 0 || y < 0 || plantedAt === null || readyAt === null || decorations.some(d => d.id === item.id)) continue;
+    decorations.push({ id: item.id, kind: item.kind as FarmAssetId, x, y, ...(item.rot === 1 ? { rot: 1 as const } : item.rot === 0 ? { rot: 0 as const } : {}), plantedAt, readyAt, harvests: int(item.harvests, 0, 0, 1e6) });
+  }
+  const assetInventory: Partial<Record<FarmAssetId, number>> = {};
+  if (isObj(raw.assetInventory)) for (const id of ASSETS) {
+    const n = qty(raw.assetInventory[id], 100);
+    if (n !== null && n > 0) assetInventory[id] = n;
+  }
+  const harvests: Partial<Record<FarmHarvestId, number>> = {};
+  if (isObj(raw.harvests)) for (const id of HARVESTS) {
+    const n = qty(raw.harvests[id], 1e6);
+    if (n !== null && n > 0) harvests[id] = n;
+  }
+  const biomes: Record<string, FarmBiome> = {};
+  const BIOME_IDS: readonly FarmBiome[] = ['meadow', 'forest', 'flower_glade', 'pond', 'river', 'riverbank', 'hill'];
+  if (isObj(raw.biomes)) for (const [key, value] of Object.entries(raw.biomes)) {
+    if (/^\d{1,2},\d{1,2}$/.test(key) && BIOME_IDS.includes(value as FarmBiome) && Object.keys(biomes).length < 256) biomes[key] = value as FarmBiome;
+  }
+  const craftJobs: FarmCraftJob[] = [];
+  const RECIPES = ['fruit_juice', 'fruit_jam', 'lavender_sachet'] as const;
+  if (Array.isArray(raw.craftJobs)) for (const j of raw.craftJobs.slice(0, 12)) {
+    if (!isObj(j) || typeof j.id !== 'string' || !RECIPES.includes(j.recipe as typeof RECIPES[number])) continue;
+    const startedAt = tm(j.startedAt), readyAt = tm(j.readyAt);
+    if (startedAt !== null && readyAt !== null && readyAt >= startedAt && !craftJobs.some(x => x.id === j.id)) craftJobs.push({ id: j.id.slice(0, 48), recipe: j.recipe as FarmCraftJob['recipe'], startedAt, readyAt });
+  }
+  const world: WorldState = {
     seed, day: str(raw.day, '', EXT_LIMITS.day), attacksToday: int(raw.attacksToday, 0, 0, EXT_LIMITS.attacksToday),
-    lastAttackAt: Object.fromEntries(attacks.slice(0, EXT_LIMITS.lastAttackAt)),
+    lastAttackAt: Object.fromEntries(attacks.slice(0, EXT_LIMITS.lastAttackAt)), ownedLand, landUse,
+    style: raw.style === 'gothic' ? 'gothic' : 'living', decorations, assetInventory, harvests,
+    biomes, craftJobs, fishReadyAt: tm(raw.fishReadyAt) ?? 0,
+    seasonalFestival: isObj(raw.seasonalFestival) ? { key: str(raw.seasonalFestival.key, '', 32), progress: int(raw.seasonalFestival.progress, 0, 0, 1000), claimed: raw.seasonalFestival.claimed === true } : { key: '', progress: 0, claimed: false },
   };
+  return world;
 }
 /** `raw.ext` yoksa ya da bozuksa `fb` (varsayılan ext) kullanılır; alt alanlar ayrı ayrı onarılır. Girdiyi değiştirmez. */
+function cleanLivestock(raw: unknown, fb: ExtState['livestock']): ExtState['livestock'] {
+  if (!isObj(raw) || !isObj(raw.pens)) return fb;
+  const pens: ExtState['livestock']['pens'] = {};
+  for (const id of ANIMAL_IDS) {
+    const v = raw.pens[id];
+    if (!isObj(v) || v.animal !== id) continue;
+    pens[id] = { animal: id, count: int(v.count, 0, 0, 40), level: int(v.level, 1, 1, 5), readyAt: tm(v.readyAt) ?? 0, pendingQty: int(v.pendingQty, 0, 0, 100) };
+  }
+  return { pens };
+}
+function cleanProgression(raw: unknown, fb: ExtState['progression']): ExtState['progression'] {
+  if (!isObj(raw)) return fb;
+  const v = isObj(raw.event) ? raw.event : {};
+  const researched = Array.isArray(raw.researched) ? Array.from(new Set(raw.researched.filter((x): x is ResearchId => typeof x === 'string' && RESEARCH_IDS.includes(x as ResearchId)))).slice(0, RESEARCH_IDS.length) : [];
+  return { researched, event: { week: str(v.week, '', 16), harvests: int(v.harvests, 0, 0, 1e6), animalProducts: int(v.animalProducts, 0, 0, 1e6), goods: int(v.goods, 0, 0, 1e6), orders: int(v.orders, 0, 0, 1e6), wins: int(v.wins, 0, 0, 1e6), claimed: v.claimed === true } };
+}
 export function cleanExt(raw: unknown, fb: ExtState): ExtState {
   if (!isObj(raw)) return fb;
-  return { garden: cleanGarden(raw.garden, fb.garden), trade: cleanTrade(raw.trade, fb.trade), world: cleanWorld(raw.world, fb.world) };
+  const progression = cleanProgression(raw.progression, fb.progression);
+  const garden = cleanGarden(raw.garden, fb.garden, progression.researched.includes('storage'));
+  const world = cleanWorld(raw.world, fb.world);
+  // v4 doğa stokları ayrı alandaydı. v5'te tek yetkili stok ambar envanteridir;
+  // eski ürünler kaybolmadan birleştirilir ve iki yerde sayılmaması için legacy alan boşaltılır.
+  for (const id of FARM_PRODUCT_IDS) {
+    const legacy = world.harvests[id] ?? 0;
+    if (legacy > 0) {
+      const room = Math.max(0, siloCapacity(garden.siloLevel, (garden.landStorage ?? 0) + (progression.researched.includes('storage') ? 100 : 0)) - Object.values(garden.inventory).reduce((a, n) => a + (n ?? 0), 0));
+      const moved = Math.min(room, legacy);
+      if (moved > 0) garden.inventory[id] = (garden.inventory[id] ?? 0) + moved;
+      const remaining = legacy - moved;
+      if (remaining > 0) world.harvests[id] = remaining;
+      else delete world.harvests[id];
+    }
+  }
+  return { garden, trade: cleanTrade(raw.trade, fb.trade), world, livestock: cleanLivestock(raw.livestock, fb.livestock), progression };
 }
 
 /** Deste ve orduyu birbiriyle ve sahip olunan kartlarla uyumlu hale getirir. */
@@ -232,7 +313,7 @@ function cleanFarm(raw: unknown, now: number, fallback: SaveData['farm']): SaveD
   if (!isObj(raw) || !Array.isArray(raw.buildings)) return fallback;
   const out: BuildingInst[] = [];
   let nextId = int(raw.nextId, 0, 0, 1e6);
-  const areaLevel = int(raw.areaLevel, 0, 0, 2) as 0 | 1 | 2;
+  const areaLevel = int(raw.areaLevel, 0, 0, 2);
   const bounds = farmBounds(areaLevel);
   for (const r of raw.buildings) {
     if (!isObj(r)) continue;
@@ -289,6 +370,15 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
     const r: Record<string, number> = {};
     for (const [id, n] of Object.entries(raw.army.reserve)) if (CARD_MAP[id] && isTroop(CARD_MAP[id])) r[id] = int(n, 0, 0, MAX_TROOPS);
     s.army.reserve = r;
+    if (isObj(raw.army.garrison)) {
+      const g: Record<string, number> = {}; let total = 0;
+      for (const [id, n] of Object.entries(raw.army.garrison)) {
+        if (!CARD_MAP[id] || !isTroop(CARD_MAP[id])) continue;
+        const count = Math.min(r[id] ?? 0, int(n, 0, 0, MAX_TROOPS), MAX_TROOPS - total);
+        if (count > 0) { g[id] = count; total += count; }
+      }
+      s.army.garrison = g;
+    }
   }
   if (Array.isArray(raw.deck)) s.deck = raw.deck.filter((x): x is string => typeof x === 'string');
   if (Array.isArray(raw.raidSpells)) s.raidSpells = raw.raidSpells.filter((x): x is string => typeof x === 'string');

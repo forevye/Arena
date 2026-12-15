@@ -1,5 +1,5 @@
 // Denge verisine tipli erişim. Tüm sayısal değerler game_balance.json içindedir (sabit yazılmaz).
-import balance from '../balance/game_balance.json';
+import balance from '../balance/game_balance.json' with { type: 'json' };
 import type {
   BotProfile, BuildingDef, BuildingKind, CardDef, ChestDef, RegionDef, Rarity, SpellCardDef, TroopDef,
 } from '../types';

@@ -7,10 +7,12 @@ import {
   type CropId, type CropInfo, type GardenState, type Planting, type Res,
 } from '../contract/v3';
 import { addXp } from '../rules/progress';
-import data from '../balance/garden.json';
+import data from '../balance/garden.json' with { type: 'json' };
+import { hasResearch, eventProgress } from '../progression';
 
 const fail = (reason: string): Res => ({ ok: false, reason });
 const isCrop = (id: unknown): id is CropId => CROP_IDS.includes(id as CropId);
+export const growthDuration = (s: SaveData, crop: CropId): number => Math.round(cropInfo(crop).growMs * (hasResearch(s, 'crop_science') ? 0.9 : 1));
 
 /** Yalnızca okuma: `ext` yoksa kayda yazmadan varsayılan bahçeyi verir. */
 const view = (s: SaveData): GardenState => s.ext?.garden ?? defaultExt().garden;
@@ -41,7 +43,7 @@ export function plant(s: SaveData, field: number, crop: CropId, now: number): Re
 export function remainingMs(s: SaveData, field: number, now: number): number | null {
   const p = plantingAt(s, field);
   if (!p || !isCrop(p.crop)) return null;
-  const { growMs } = cropInfo(p.crop);
+  const growMs = growthDuration(s, p.crop);
   // Saat geri alınmışsa kalan süre toplam büyüme süresini aşmaz.
   return Math.min(growMs, Math.max(0, p.plantedAt + growMs - now));
 }
@@ -58,6 +60,7 @@ export function harvest(s: SaveData, field: number, now: number): Res {
   if (!addItem(s, p.crop, info.yield)) return fail('Ambar dolu. Yer aç ya da ambarı yükselt.');
   ensureExt(s).garden.fields[field] = null;
   addXp(s, info.xp);
+  eventProgress(s, 'harvests', 1, now);
   return { ok: true };
 }
 
@@ -67,13 +70,16 @@ export function growthStage(s: SaveData, field: number, now: number): 0 | 1 | 2 
   const left = remainingMs(s, field, now);
   if (!p || left === null) return 0;
   if (left === 0) return 2;
-  return 1 - left / cropInfo(p.crop).growMs >= data.growingStageAt ? 1 : 0;
+  const duration = growthDuration(s, p.crop);
+  return 1 - left / duration >= data.growingStageAt ? 1 : 0;
 }
 
 /** Sıradaki ambar yükseltmesinin altın bedeli; en üst seviyedeyse null. */
 export function siloUpgradeCost(s: SaveData): number | null {
   const level = view(s).siloLevel;
-  return level < MAX_SILO_LEVEL ? data.siloUpgradeCosts[level] ?? null : null;
+  if (level >= MAX_SILO_LEVEL) return null;
+  const listed = data.siloUpgradeCosts[level];
+  return listed ?? Math.round(2800 * Math.pow(1.22, Math.max(0, level - 4)) / 50) * 50;
 }
 
 export function upgradeSilo(s: SaveData): Res {
@@ -89,8 +95,12 @@ export function upgradeSilo(s: SaveData): Res {
 export function nextFieldUnlock(s: SaveData): { level: number; cost: number } | null {
   const count = view(s).fields.length;
   if (count >= MAX_FIELDS) return null;
-  const next = data.fieldUnlocks[Math.max(0, count - START_FIELDS)];
-  return next ? { ...next } : null;
+  const index = Math.max(0, count - START_FIELDS);
+  const next = data.fieldUnlocks[index];
+  if (next) return { ...next };
+  // Balance tablosundaki ilk 6 açılış biter; sonraki parsellerin fiyatı kademeli artar.
+  const extra = Math.max(0, index - data.fieldUnlocks.length);
+  return { level: 12 + Math.floor(extra / 5) * 2, cost: Math.min(1_000_000, Math.round(1800 * Math.pow(1.16, extra) / 50) * 50) };
 }
 
 export function unlockField(s: SaveData): Res {

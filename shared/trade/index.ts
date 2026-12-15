@@ -4,13 +4,16 @@
 // hiçbir mal, tohum maliyetinin sabit bir katından fazlasına satılamaz (sonsuz para döngüsü yok).
 import type { SaveData } from '../types';
 import {
-  CROP_IDS, ITEM_IDS, ITEM_NAMES, addItem, ensureExt, itemCount, takeItems,
-  type CropId, type FactoryId, type FactoryInfo, type GoodId, type ItemId, type Order, type Res, type StallSlot,
+  ANIMAL_PRODUCT_IDS, CROP_IDS, FARM_PRODUCT_IDS, ITEM_IDS, ITEM_NAMES, addItem, ensureExt, itemCount, takeItems,
+  type AnimalProductId, type CropId, type FarmHarvestId, type FactoryId, type FactoryInfo, type GoodId, type ItemId, type Order, type Res, type StallSlot,
 } from '../contract/v3';
 import { cropInfo } from '../garden';
 import { addGold, addXp } from '../rules/progress';
 import { hashStr, mulberry32, rngInt, rngRange, weighted, type Rng } from '../rng';
-import cfgJson from '../balance/trade.json';
+import cfgJson from '../balance/trade.json' with { type: 'json' };
+import { hasResearch, eventProgress } from '../progression';
+import { availableAnimalProducts } from '../livestock';
+import { FARM_ASSET_BY_ID, HARVEST_PRICES } from '../living-world';
 
 type Need = Partial<Record<ItemId, number>>;
 const C = cfgJson;
@@ -53,6 +56,11 @@ const factoryOf = (id: FactoryId): FactoryInfo | undefined => FACTORIES.find(f =
 
 /** Bir malın temel değeri (altın, kesirli). Bitki: tohum maliyeti ÷ verim × marj. İşlenmiş mal: girdilerin değeri × (1 + marj). */
 export function basePrice(item: ItemId): number {
+  const animalValue: Partial<Record<AnimalProductId, number>> = { egg: 8, milk: 16, wool: 24, honey: 32 };
+  if (Object.hasOwn(animalValue, item)) return animalValue[item as AnimalProductId]!;
+  if (item === 'feed') return 11;
+  if (item === 'cheese') return 40;
+  if ((FARM_PRODUCT_IDS as readonly string[]).includes(item)) return HARVEST_PRICES[item as FarmHarvestId];
   if (isCrop(item)) {
     const c = cropInfo(item);
     return Math.max(C.values.minBase, (c.seedCost / Math.max(1, c.yield)) * C.values.cropMargin);
@@ -72,8 +80,8 @@ export function priceRange(item: ItemId): { min: number; max: number } {
 }
 
 /** Oyuncunun seviyesinde ÜRETEBİLECEĞİ mallar (bitki açık + bina açık + girdiler üretilebilir). */
-export function producibleItems(level: number): ItemId[] {
-  const set = new Set<ItemId>(CROP_IDS.filter(c => cropInfo(c).unlockLevel <= level));
+export function producibleItems(level: number, animalProducts: readonly AnimalProductId[] = [], farmProducts: readonly FarmHarvestId[] = []): ItemId[] {
+  const set = new Set<ItemId>([...CROP_IDS.filter(c => cropInfo(c).unlockLevel <= level), ...animalProducts, ...farmProducts]);
   for (let pass = 0; pass < FACTORIES.length; pass++) {
     for (const f of FACTORIES) {
       if (level >= f.unlockLevel && !set.has(f.output) && (Object.keys(f.input) as ItemId[]).every(i => set.has(i))) set.add(f.output);
@@ -94,7 +102,10 @@ export function startJob(s: SaveData, f: FactoryId, now: number): Res {
   const missing = missingOf(s, info.input);
   if (Object.keys(missing).length) return fail(`Malzeme eksik: ${needText(missing)}.`);
   if (!takeItems(s, info.input)) return fail('Malzeme alınamadı.');
-  t.jobs.push({ id: `j${t.nextId++}`, factory: f, output: info.output, readyAt: now + info.ms });
+  const workshops = Object.values(ensureExt(s).world.landUse ?? {}).filter(x => x === 'workshop').length;
+  const researchMul = hasResearch(s, 'mechanization') ? 0.9 : 1;
+  const duration = Math.round(info.ms * researchMul * Math.max(0.75, 1 - workshops * 0.02));
+  t.jobs.push({ id: `j${t.nextId++}`, factory: f, output: info.output, readyAt: now + duration });
   return OK;
 }
 
@@ -104,16 +115,21 @@ export function collectJob(s: SaveData, jobId: string, now: number): Res {
   if (idx < 0) return fail('İş bulunamadı (zaten toplanmış olabilir).');
   const job = t.jobs[idx];
   if (now < job.readyAt) return fail(`Henüz hazır değil (kalan ${fmtMs(job.readyAt - now)}).`);
-  if (!addItem(s, job.output, 1)) return fail('Ambar dolu: önce yer aç, iş burada bekler.');
+  const mastery = (t.mastery ??= {});
+  const next = (mastery[job.factory] ?? 0) + 1;
+  const bonus = next % 10 === 0 ? 1 : 0;
+  if (!addItem(s, job.output, 1 + bonus)) return fail('Ambar dolu: önce yer aç, iş burada bekler.');
+  mastery[job.factory] = next;
   t.jobs.splice(idx, 1);
+  eventProgress(s, 'goods', 1 + bonus, now);
   return OK;
 }
 
 /* ───────────── sipariş ve kervan üretimi ───────────── */
 
 type OrderKind = 'order' | 'caravan';
-function makeOrder(id: string, rng: Rng, level: number, exclude: ReadonlySet<ItemId>, kind: OrderKind): Order | null {
-  const pool = producibleItems(level);
+function makeOrder(id: string, rng: Rng, level: number, exclude: ReadonlySet<ItemId>, kind: OrderKind, animalProducts: readonly AnimalProductId[] = [], farmProducts: readonly FarmHarvestId[] = []): Order | null {
+  const pool = producibleItems(level, animalProducts, farmProducts);
   if (!pool.length) return null;
   const cfg = kind === 'order' ? C.orders : C.caravan;
   const qtyCfg = C.orders.qty;
@@ -127,7 +143,12 @@ function makeOrder(id: string, rng: Rng, level: number, exclude: ReadonlySet<Ite
   for (let k = 0; k < kinds; k++) {
     const item = weighted(rng, cand.map(i => ({ w: isCrop(i) ? C.orders.weights.crop : C.orders.weights.good, v: i })));
     cand = cand.filter(i => i !== item);
-    const range = (isCrop(item) ? qtyCfg.crop : qtyCfg[item as GoodId]) as number[];
+    let range: number[] | undefined;
+    if (isCrop(item)) range = qtyCfg.crop;
+    else if ((ANIMAL_PRODUCT_IDS as readonly string[]).includes(item)) range = qtyCfg[item as keyof typeof qtyCfg] as number[];
+    else if ((FARM_PRODUCT_IDS as readonly string[]).includes(item)) range = [1, kind === 'caravan' ? 2 : 3];
+    else range = qtyCfg[item as GoodId] as number[] | undefined;
+    if (!range || range.length < 2) continue;
     const qty = Math.min(C.orders.maxQtyPerItem, Math.max(1, Math.round(rngInt(rng, range[0], range[1] + bonus) * scale)));
     need[item] = qty;
     value += qty * basePrice(item);
@@ -169,6 +190,20 @@ const validSlot = (x: StallSlot | null): x is StallSlot =>
  * İDEMPOTENTTİR: aynı `now` ile (ya da saniyede bir) çağrılsa durum değişmez; ödül/altın VERMEZ.
  * Satılan tezgâh gözleri altınını `collectStall` ile alır (çift tahsilat olmaması için otomatik ödeme yok).
  */
+function availableFarmProducts(s: SaveData): FarmHarvestId[] {
+  const world = ensureExt(s).world, out = new Set<FarmHarvestId>();
+  for (const d of world.decorations) {
+    const def = FARM_ASSET_BY_ID[d.kind];
+    if (def?.produces) out.add(def.produces);
+    if (d.kind === 'fishing_pier') out.add('fresh_fish');
+  }
+  const fruitTrees = world.decorations.filter(d => ['cherry_tree', 'apple_tree', 'peach_tree', 'pear_tree', 'orange_tree', 'plum_tree'].includes(d.kind)).length;
+  if (fruitTrees >= 2) out.add('fruit_juice');
+  if (fruitTrees >= 3) out.add('fruit_jam');
+  if (world.decorations.some(d => d.kind === 'lavender_bed')) out.add('lavender_sachet');
+  return FARM_PRODUCT_IDS.filter(id => out.has(id));
+}
+
 export function refreshTrade(s: SaveData, now: number): void {
   if (!Number.isFinite(now)) return;
   const ext = ensureExt(s), t = ext.trade, level = s.profile.level;
@@ -183,7 +218,7 @@ export function refreshTrade(s: SaveData, now: number): void {
   if (!t.caravan) {
     const slot = caravanSlot(now), start = slot * C.caravan.periodMs;
     if (now < start + C.caravan.stayMs) {
-      const o = makeOrder(`k${slot}`, orderRng(s, 'k', slot), level, new Set(), 'caravan');
+      const o = makeOrder(`k${slot}`, orderRng(s, 'k', slot), level, new Set(), 'caravan', availableAnimalProducts(s), availableFarmProducts(s));
       if (o) t.caravan = { order: o, endsAt: start + C.caravan.stayMs };
     }
   }
@@ -193,7 +228,7 @@ export function refreshTrade(s: SaveData, now: number): void {
     const exclude = new Set<ItemId>();
     for (const o of t.orders) for (const id of Object.keys(o.need) as ItemId[]) exclude.add(id);
     const id = `o${t.nextId}`;
-    const o = makeOrder(id, orderRng(s, 'o', t.nextId), level, exclude, 'order');
+    const o = makeOrder(id, orderRng(s, 'o', t.nextId), level, exclude, 'order', availableAnimalProducts(s), availableFarmProducts(s));
     if (!o) break;
     t.nextId++;
     t.orders.push(o);
@@ -202,7 +237,11 @@ export function refreshTrade(s: SaveData, now: number): void {
 
 /* ───────────── sipariş / kervan teslimi ───────────── */
 
-function pay(s: SaveData, o: Order): void { addGold(s, o.gold); addXp(s, o.xp); }
+function pay(s: SaveData, o: Order, now: number): void {
+  const plazas = Object.values(s.ext?.world.landUse ?? {}).filter(x => x === 'decor').length;
+  const multiplier = (hasResearch(s, 'trade_network') ? 1.1 : 1) * (1 + Math.min(0.15, plazas * 0.03));
+  addGold(s, Math.round(o.gold * multiplier)); addXp(s, o.xp); eventProgress(s, 'orders', 1, now);
+}
 
 export function fulfillOrder(s: SaveData, orderId: string, now: number): Res {
   const t = ensureExt(s).trade;
@@ -213,7 +252,7 @@ export function fulfillOrder(s: SaveData, orderId: string, now: number): Res {
   if (Object.keys(missing).length) return fail(`Malzeme eksik: ${needText(missing)}.`);
   if (!takeItems(s, o.need)) return fail('Malzeme alınamadı.');
   t.orders.splice(idx, 1);
-  pay(s, o);
+  pay(s, o, now);
   refreshTrade(s, now); // yeni sipariş gelir
   return OK;
 }
@@ -227,7 +266,7 @@ export function fulfillCaravan(s: SaveData, now: number): Res {
   const missing = missingOf(s, c.order.need);
   if (Object.keys(missing).length) return fail(`Malzeme eksik: ${needText(missing)}.`);
   if (!takeItems(s, c.order.need)) return fail('Malzeme alınamadı.');
-  pay(s, c.order);
+  pay(s, c.order, now);
   c.order = { ...c.order, id: c.order.id + DONE_SUFFIX }; // pencere bitene dek 'teslim edildi' işareti: ikinci ödül yok
   return OK;
 }

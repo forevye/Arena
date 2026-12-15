@@ -64,8 +64,8 @@ test('drawCrop: aynı girdi aynı çizimi verir (rastgelelik yok) ve bozuk boyut
   const bad = fakeCtx(); drawCrop(bad.ctx, 'nope' as CropId, 0, 0, 0, 40); assert.equal(bad.calls.length, 0);
 });
 
-test('paintItemIcon: 8 eşyanın hepsi 64×64 alanında farklı çizilir', () => {
-  assert.equal(ITEM_IDS.length, 8);
+test('paintItemIcon: 14 eşyanın hepsi 64×64 alanında farklı çizilir', () => {
+  assert.equal(ITEM_IDS.length, 14);
   const sigs = new Set<string>();
   for (const id of ITEM_IDS) {
     const { ctx, calls } = fakeCtx();
@@ -73,7 +73,7 @@ test('paintItemIcon: 8 eşyanın hepsi 64×64 alanında farklı çizilir', () =>
     assert.ok(count(calls, 'fill') + count(calls, 'stroke') >= 5, id);
     sigs.add(calls.join('|'));
   }
-  assert.equal(sigs.size, 8);
+  assert.equal(sigs.size, ITEM_IDS.length);
 });
 
 test('itemIconUrl: DOM yoksa boş döner, DOM varsa PNG adresi verir ve önbellekler', () => {

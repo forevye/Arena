@@ -26,7 +26,7 @@ test('eski kayıt: 10 kimlik, varlık ve ilerleme kayıpsız taşınır', () => 
   assert.equal(inspectSave(raw), 'ok');
   const s = normalizeSave(raw, 2000);
   assert.equal(JSON.stringify(raw), before, 'girdi değişmemeli');
-  assert.equal(s.contentRev, 2);
+  assert.equal(s.contentRev, 5);
   assert.equal(TROOPS.length, OLD.length);
   OLD.forEach((id, i) => assert.deepEqual(s.cards[LEGACY_CARD_IDS[id]], { lv: 1 + (i % 5), n: i }, id));
   assert.deepEqual(s.res, { gold: 999, gems: 77, essence: 33, trophies: 210, bestTrophies: 300 });
@@ -78,7 +78,7 @@ test('v0.1 kaydı göç eder; bozuk ve gelecek sürüm reddedilir', () => {
   assert.equal(inspectSave({ ...newSave(1), v: 3 }), 'future');
   assert.equal(inspectSave({ ...newSave(1), farm: { buildings: [] } }), 'corrupt');
   assert.equal(inspectSave({ foo: 1 }), 'corrupt');
-  assert.throws(() => normalizeSave({ ...newSave(1), contentRev: 3 }, 2), SaveBlockedError);
+  assert.throws(() => normalizeSave({ ...newSave(1), contentRev: 6 }, 2), SaveBlockedError);
   assert.equal(parseSave('{bozuk', 1), null);
   assert.equal(parseSave(JSON.stringify({ ...newSave(1), v: 9 }), 1), null);
 });

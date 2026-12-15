@@ -1,10 +1,8 @@
-// Dünya haritasının SABİT düzeni: yalnızca tohuma bağlıdır (kayıttaki zamana/saldırılara değil).
-// Koordinatlar: oyuncu (0,0). Her 2×2 parsel bir mahalledir: mahalle = (floor(gx/2), floor(gy/2)).
-// Izgara -4..5 → 5×5 mahalle, oyuncunun mahallesi ortadadır; halka = merkez mahalleden Chebyshev uzaklığı (0, 1, 2).
+// Dünya haritası: ilk mahalleler eski kayıtlarla aynı kalır; dış halkalar koordinata göre deterministik üretilir.
 import type { BotFarmSave } from '../types';
 import type { WorldPlot } from '../contract/v3';
 import { hashStr, mulberry32, rngInt, shuffle } from '../rng';
-import cfg from '../balance/world.json';
+import cfg from '../balance/world.json' with { type: 'json' };
 
 interface BotDef { key: string; name: string; botId: string; avatar: string; power: number; trophies: number }
 interface WorldCfg {
@@ -19,7 +17,7 @@ export const BLOCK_SIZE = C.blockSize;
 export const EMPTY_PLOT_NAME = C.emptyName;
 
 /** Sabit düzendeki bir parsel (oyuncuya özgü alanlar yok). */
-export interface BasePlot { id: string; gx: number; gy: number; kind: 'me' | 'bot' | 'empty'; ring: number; name: string; level: number; trophies: number; farm?: BotFarmSave }
+export interface BasePlot { id: string; gx: number; gy: number; kind: 'me' | 'land' | 'bot' | 'empty'; ring: number; name: string; level: number; trophies: number; farm?: BotFarmSave }
 
 export const plotId = (gx: number, gy: number): string => `w${gx}_${gy}`;
 export const blockOf = (g: number): number => Math.floor(g / BLOCK_SIZE);
@@ -62,6 +60,28 @@ export function layoutFor(seed: number): Layout {
   if (cache.size >= 8) cache.clear();
   cache.set(sd, layout);
   return layout;
+}
+
+/** Sabit haritanın dışı: koordinat ve dünya tohumu aynıysa aynı ülke/parsel çıkar. */
+export function generatedPlot(seed: number, gx: number, gy: number): BasePlot {
+  const id = plotId(gx, gy), sd = seed >>> 0;
+  if (gx === 0 && gy === 0) return { id, gx, gy, kind: 'me', ring: 0, name: '', level: 1, trophies: 0 };
+  const ring = Math.max(Math.abs(gx), Math.abs(gy), ringOf(gx, gy));
+  const h = hashStr(`${sd}:${gx}:${gy}:country`);
+  const r = h / 4294967296;
+  // Dış bölgelerdeki her parselin yaklaşık üçte biri NPC ülkesi; geri kalanı keşfedilebilir boş arazi.
+  if (r >= 0.34) return { id, gx, gy, kind: 'empty', ring, name: C.emptyName, level: 0, trophies: 0 };
+  const pick = C.bots[(hashStr(`${sd}:${gx}:${gy}:ruler`) >>> 0) % C.bots.length];
+  const power = Math.min(5, pick.power + Math.floor(ring / 7));
+  const trophies = Math.max(0, pick.trophies + ring * 65 + ((hashStr(`${gx}:${gy}:cups`) % 61) - 30));
+  const suffix = (hashStr(`${gx}:${gy}:name`) % 900) + 100;
+  const name = `${pick.name.split(' ')[0]} ${suffix}`.slice(0, 24);
+  const farm: BotFarmSave = {
+    id, botId: pick.botId, name, avatar: pick.avatar,
+    seed: Math.imul(sd ^ hashStr(`${gx},${gy},${pick.key}`), 2654435761) >>> 0,
+    power, trophies,
+  };
+  return { id, gx, gy, kind: 'bot', ring, name, level: power, trophies, farm };
 }
 
 export const toWorldPlot = (p: BasePlot): WorldPlot => ({

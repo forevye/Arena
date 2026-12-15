@@ -100,18 +100,18 @@ export interface SaveStats {
 
 export interface SaveData {
   v: 2;
-  /** İçerik sürümü: eski kart kimlikleri göç ettirildi. */
-  contentRev: 2;
+  /** İçerik sürümü: ext içeriği geriye uyumlu biçimde genişletilebilir. */
+  contentRev: number;
   /** Bu sürümün tanımadığı kartlar; arayüzde gösterilmez, silinmez. */
   legacyCards?: Record<string, CardState>;
   createdAt: number; lastSeen: number;
   profile: { name: string; tag: string; avatar: string; level: number; xp: number };
   res: { gold: number; gems: number; essence: number; trophies: number; bestTrophies: number };
   cards: Record<string, CardState>;
-  army: { reserve: Record<string, number> };
+  army: { reserve: Record<string, number>; garrison?: Record<string, number> };
   deck: string[];
   raidSpells: string[];
-  farm: { buildings: BuildingInst[]; nextId: number; /** İsteğe bağlı alan genişletmesi (eski v2 kayıtlarında yoktur). */ areaLevel?: 0 | 1 | 2; /** Sökülen çevre dekorlarının kararlı kimlikleri. */ clearedDecor?: string[] };
+  farm: { buildings: BuildingInst[]; nextId: number; /** İsteğe bağlı alan genişletmesi (eski v2 kayıtlarında yoktur). */ areaLevel?: number; /** Sökülen çevre dekorlarının kararlı kimlikleri. */ clearedDecor?: string[] };
   chests: (ChestSlot | null)[];
   freeChestAt: number;
   daily: { lastClaimDay: string; streak: number };
