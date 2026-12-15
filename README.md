@@ -102,3 +102,5 @@ Bu sürümde hayvancılık/yem üretimi, iki yeni makine, beş arazi geliştirme
 ## İki Dünya ve Yaşayan Çiftlik Güncellemesi (14 Aralık 2026)
 
 Bu pakette Yaşayan Dünya ve korunmuş Gotik Dünya arasında geçiş, Doğa Marketi'nden satın alınabilen 19 ağaç/bahçe/su dekoru, meyve ve lavanta hasadı, tarifler, satış, saklama-yeniden yerleştirme ve dört mevsim döngüsü eklendi. Ayrıntılar ve bu sürümün kapsam sınırları için [`ARENA_TWO_WORLDS_IMPLEMENTATION.md`](./ARENA_TWO_WORLDS_IMPLEMENTATION.md) dosyasına bak.
+
+Deployment configuration update.
