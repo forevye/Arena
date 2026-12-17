@@ -6,6 +6,7 @@ export interface PublicAccount {
   gx: number; gy: number;
 }
 export interface SessionInfo { token: string; expiresAt: number }
+export interface TimeOk { ok: true; serverNow: number }
 export interface AuthOk { ok: true; session: SessionInfo; account: PublicAccount; serverNow: number }
 export interface MeOk { ok: true; account: PublicAccount; attacksToday: number; attackLimit: number; serverNow: number }
 export interface Neighbor {

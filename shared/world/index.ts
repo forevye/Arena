@@ -1,10 +1,12 @@
 // Dünya haritası, arazi genişletme, koruma ve saldırı kuralları.
 import type { SaveData } from '../types';
 import { BOT_REBUILD_MS, MAX_FIELDS, ensureExt, type LandDevelopment, type Res, type WorldPlot } from '../contract/v3';
-import { dayKey } from '../rules/progress';
+import { dayKey, questEvent } from '../rules/progress';
 import { generatedPlot, layoutFor, plotId, toWorldPlot } from './map';
+import { cachedLandSet, parsePlotId, touchesLand } from './plots';
 
 export { WORLD_MIN, WORLD_MAX, BLOCK_SIZE, blockOf, ringOf, plotId } from './map';
+export { PLOT_CELLS, WORLD_LIMIT, parsePlotId, plotOfCell, plotOrigin, plotNeighbors, landSetOf, cachedLandSet, isLandCell, touchesLand, type LandSet } from './plots';
 const seedOf = (s: SaveData): number => (s.ext?.world.seed ?? s.createdAt) >>> 0;
 const lastAttack = (s: SaveData, id: string): number | undefined => s.ext?.world.lastAttackAt[id];
 const attacksToday = (s: SaveData, now: number): number => (s.ext && s.ext.world.day === dayKey(now) ? s.ext.world.attacksToday : 0);
@@ -51,31 +53,130 @@ export function landExpansionCost(s: Pick<SaveData, 'ext' | 'createdAt'>): numbe
   return Math.min(1_000_000, Math.round(LAND_EXPANSION_BASE_COST * Math.pow(1.15, count) / 10) * 10);
 }
 
+/** Bir parselin satın alma durumu. `buyable`: boş ve kimsenin değil (altın/bitişiklik koşulları `ok` ile ayrıca bildirilir). */
+export type LandOfferState = 'invalid' | 'home' | 'owned' | 'rival' | 'buyable';
+export interface LandOffer {
+  id: string; gx: number; gy: number;
+  state: LandOfferState;
+  /** Şu an satın alınabilir mi: boş + dört yönden bitişik + sınır dolmadı + altın yeter. */
+  ok: boolean;
+  /** Oyun kuralındaki fiyat (landExpansionCost). Arayüz fiyatı yeniden hesaplamaz; yalnızca `buyable` için anlamlıdır. */
+  cost: number;
+  /** Eksik altın miktarı (yeterliyse 0). */
+  missing: number;
+  /** Ana parsele ya da satın alınmış bir parsele dört yönden bitişik mi? */
+  adjacent: boolean;
+  reason?: string;
+}
+
+/**
+ * Tek fiyat/karar kaynağı: arayüz paneli de `canClaimLand`/`claimLand` da bunu kullanır.
+ * Satın alma KURALLARI (bitişiklik, sahiplik, sınır, fiyat) yalnızca burada tanımlıdır.
+ */
+export function landOffer(s: SaveData, id: string): LandOffer {
+  const none = { id, gx: 0, gy: 0, cost: 0, missing: 0, adjacent: false };
+  if (!/^w(-?\d+)_(-?\d+)$/.test(id)) return { ...none, state: 'invalid', ok: false, reason: 'Geçersiz arazi.' };
+  const p = parsePlotId(id);
+  if (!p) return { ...none, state: 'invalid', ok: false, reason: 'Arazi koordinatı geçersiz.' };
+  const { gx, gy } = p, base = { ...none, id: plotId(gx, gy), gx, gy };
+  const plot = worldPlotAt(s, gx, gy, 0);
+  if (plot.kind === 'me') return { ...base, state: 'home', ok: false, reason: 'Bu arazi zaten sana ait.' };
+  if (plot.kind === 'land') return { ...base, state: 'owned', ok: false, reason: 'Bu arazi zaten sana ait.' };
+  if (plot.kind !== 'empty') return { ...base, state: 'rival', ok: false, reason: 'Bir başka ülkenin arazisini satın alamazsın.' };
+  const cost = landExpansionCost(s), missing = Math.max(0, cost - s.res.gold);
+  if (owned(s).length >= MAX_OWNED_LAND) return { ...base, state: 'buyable', ok: false, cost, missing, reason: 'Ülkenin kayıtlı arazi sınırına ulaştın.' };
+  const adjacent = touchesLand(cachedLandSet(owned(s)), gx, gy);
+  if (!adjacent) return { ...base, state: 'buyable', ok: false, cost, missing, adjacent, reason: 'Yeni arazi kendi toprağına bitişik olmalı.' };
+  if (missing > 0) return { ...base, state: 'buyable', ok: false, cost, missing, adjacent, reason: `${cost} altın gerekiyor.` };
+  return { ...base, state: 'buyable', ok: true, cost, missing: 0, adjacent };
+}
+
 /** Yalnızca kendi arazisine dört yönden bitişik boş parsel satın alınabilir. */
 export function canClaimLand(s: SaveData, id: string): Res & { cost?: number } {
+  const o = landOffer(s, id);
+  if (o.ok) return { ok: true, cost: o.cost };
+  // Eski sözleşme: fiyat yalnızca "altın yetmiyor" yanıtında döner.
+  return o.state === 'buyable' && o.adjacent && o.missing > 0 ? { ok: false, reason: o.reason, cost: o.cost } : { ok: false, reason: o.reason };
+}
+
+/** `w{gx}_{gy}` kimliğinden koordinat; geçersizse null. Negatif koordinatlar desteklenir. */
+export function plotCoord(id: string): { gx: number; gy: number } | null {
   const match = /^w(-?\d+)_(-?\d+)$/.exec(id);
-  if (!match) return { ok: false, reason: 'Geçersiz arazi.' };
+  if (!match) return null;
   const gx = Number(match[1]), gy = Number(match[2]);
-  if (!Number.isSafeInteger(gx) || !Number.isSafeInteger(gy) || Math.abs(gx) > 1_000_000 || Math.abs(gy) > 1_000_000) return { ok: false, reason: 'Arazi koordinatı geçersiz.' };
-  if (owned(s).length >= MAX_OWNED_LAND) return { ok: false, reason: 'Ülkenin kayıtlı arazi sınırına ulaştın.' };
-  const plot = worldPlotAt(s, gx, gy, 0);
-  if (plot.kind === 'me' || plot.kind === 'land') return { ok: false, reason: 'Bu arazi zaten sana ait.' };
-  if (plot.kind !== 'empty') return { ok: false, reason: 'Bir başka ülkenin arazisini satın alamazsın.' };
+  return Number.isSafeInteger(gx) && Number.isSafeInteger(gy) ? { gx, gy } : null;
+}
+
+/**
+ * Arayüz için arsa satın alma durumu. FİYAT HER ZAMAN `canClaimLand()` sonucundan gelir: ekranda görünen fiyat ile
+ * gerçekten kesilen altın farklı olamaz. Arayüz kendi fiyatını hesaplamaz.
+ *  - buyable : bitişik, boş, altın yeter
+ *  - poor    : bitişik, boş, altın yetmiyor (`missing` eksik miktar)
+ *  - locked  : boş ama kendi toprağına bitişik değil
+ *  - limit   : kayıtlı arazi sınırına ulaşıldı
+ *  - owned / foreign / invalid : satın alınamaz
+ */
+export type LandClaimState = 'buyable' | 'poor' | 'locked' | 'limit' | 'owned' | 'foreign' | 'invalid';
+export interface LandClaimView { state: LandClaimState; cost?: number; missing?: number; reason?: string }
+export function landClaimView(s: SaveData, id: string): LandClaimView {
+  const offer = landOffer(s, id);
+  if (offer.state === 'invalid') return { state: 'invalid', reason: offer.reason };
+  if (offer.state === 'home' || offer.state === 'owned') return { state: 'owned', reason: offer.reason };
+  if (offer.state === 'rival') return { state: 'foreign', reason: offer.reason };
+  if (owned(s).length >= MAX_OWNED_LAND) return { state: 'limit', reason: offer.reason };
+  if (!offer.adjacent) return { state: 'locked', reason: offer.reason };
+  if (offer.missing > 0) return { state: 'poor', cost: offer.cost, missing: offer.missing, reason: offer.reason };
+  return { state: 'buyable', cost: offer.cost };
+}
+
+/**
+ * Satın alınabilir (kendi toprağına — veya ilk hisara — dört yönden bitişik, boş) parsellerin kimlikleri.
+ * Tek `Set` ile doğrusal sürede çalışır; arazi sayısı büyüse de ekran her karede/yenilemede bunu çağırabilir.
+ * Fiyat/yeterlilik için `landClaimView()` kullanılır; bu fonksiyon yalnızca bitişiklik ve "boş" koşulunu bulur.
+ */
+export function landFrontier(s: SaveData): string[] {
   const have = new Set(owned(s));
-  const adjacent = [[gx - 1, gy], [gx + 1, gy], [gx, gy - 1], [gx, gy + 1]].some(([x, y]) => (x === 0 && y === 0) || have.has(plotId(x, y)));
-  if (!adjacent) return { ok: false, reason: 'Yeni arazi kendi toprağına bitişik olmalı.' };
-  const cost = landExpansionCost(s);
-  if (s.res.gold < cost) return { ok: false, reason: `${cost} altın gerekiyor.`, cost };
-  return { ok: true, cost };
+  const seed = seedOf(s);
+  const layout = layoutFor(seed);
+  const cells: [number, number][] = [[0, 0]];
+  for (const id of have) { const c = plotCoord(id); if (c) cells.push([c.gx, c.gy]); }
+  const out: string[] = [], seen = new Set<string>();
+  for (const [x, y] of cells) {
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+      const gx = x + dx, gy = y + dy, id = plotId(gx, gy);
+      if ((gx === 0 && gy === 0) || have.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      if (Math.abs(gx) > 1_000_000 || Math.abs(gy) > 1_000_000) continue;
+      if ((layout.byId.get(id) ?? generatedPlot(seed, gx, gy)).kind === 'empty') out.push(id);
+    }
+  }
+  return out;
+}
+
+/** `fromGX,fromGY` noktasına en yakın satın alınabilir parselin kimliği; yoksa null. */
+export function nearestBuyableLand(s: SaveData, fromGX: number, fromGY: number): string | null {
+  let best: string | null = null, bestD = Infinity;
+  for (const id of landFrontier(s)) {
+    const c = plotCoord(id);
+    if (!c) continue;
+    const dist = Math.hypot(c.gx - fromGX, c.gy - fromGY);
+    if (dist < bestD || (dist === bestD && best !== null && id < best)) { bestD = dist; best = id; }
+  }
+  return best;
 }
 
 export function claimLand(s: SaveData, id: string): Res & { cost?: number } {
-  const check = canClaimLand(s, id);
-  if (!check.ok) return check;
+  const offer = landOffer(s, id);
+  if (!offer.ok) return canClaimLand(s, id);
   const world = ensureExt(s).world;
-  if (!world.ownedLand.includes(id)) world.ownedLand.push(id);
-  s.res.gold -= check.cost ?? landExpansionCost(s);
-  return { ok: true, cost: check.cost };
+  // Fiyat ve kimlik landOffer'dan sabitlenir; listeye eklemeden önce alınır.
+  const isNew = !world.ownedLand.includes(offer.id);
+  if (isNew) {
+    world.ownedLand.push(offer.id);
+    s.res.gold -= offer.cost;
+    questEvent(s, 'landClaim', 1);
+  }
+  return { ok: true, cost: offer.cost };
 }
 
 export const PROTECTION_MS = 3 * 24 * 3600 * 1000;

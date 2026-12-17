@@ -1,7 +1,7 @@
 // Denge verisine tipli erişim. Tüm sayısal değerler game_balance.json içindedir (sabit yazılmaz).
 import balance from '../balance/game_balance.json' with { type: 'json' };
 import type {
-  BotProfile, BuildingDef, BuildingKind, CardDef, ChestDef, RegionDef, Rarity, SpellCardDef, TroopDef,
+  BotProfile, BuildingDef, BuildingKind, CardDef, ChestDef, DefenseRule, RegionDef, Rarity, SpellCardDef, TroopDef,
 } from '../types';
 
 export const B = balance;
@@ -40,6 +40,9 @@ export const spellDef = (id: string): SpellCardDef => {
 
 export const BUILDINGS = balance.buildings as unknown as BuildingDef[];
 export const BUILDING_MAP = Object.fromEntries(BUILDINGS.map(b => [b.id, b])) as Record<BuildingKind, BuildingDef>;
+/** Savunma yapıları (sınıf + hedefleme kuralı veriden gelir; sim bu tabloya göre davranır). */
+export const DEFENSE_RULES: Readonly<Partial<Record<BuildingKind, DefenseRule>>> = Object.fromEntries(BUILDINGS.filter(b => b.defense).map(b => [b.id, b.defense!]));
+export const DEFENSE_KINDS: readonly BuildingKind[] = BUILDINGS.filter(b => b.defense).map(b => b.id);
 export const REGIONS = balance.regions as unknown as RegionDef[];
 export const CHESTS = balance.chests as unknown as ChestDef[];
 export const CHEST_MAP: Record<string, ChestDef> = Object.fromEntries(CHESTS.map(c => [c.id, c]));

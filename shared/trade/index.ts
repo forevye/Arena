@@ -8,7 +8,7 @@ import {
   type AnimalProductId, type CropId, type FarmHarvestId, type FactoryId, type FactoryInfo, type GoodId, type ItemId, type Order, type Res, type StallSlot,
 } from '../contract/v3';
 import { cropInfo } from '../garden';
-import { addGold, addXp } from '../rules/progress';
+import { addGold, addXp, questEvent } from '../rules/progress';
 import { hashStr, mulberry32, rngInt, rngRange, weighted, type Rng } from '../rng';
 import cfgJson from '../balance/trade.json' with { type: 'json' };
 import { hasResearch, eventProgress } from '../progression';
@@ -122,6 +122,7 @@ export function collectJob(s: SaveData, jobId: string, now: number): Res {
   mastery[job.factory] = next;
   t.jobs.splice(idx, 1);
   eventProgress(s, 'goods', 1 + bonus, now);
+  questEvent(s, 'goods', 1 + bonus, now);
   return OK;
 }
 
@@ -241,6 +242,7 @@ function pay(s: SaveData, o: Order, now: number): void {
   const plazas = Object.values(s.ext?.world.landUse ?? {}).filter(x => x === 'decor').length;
   const multiplier = (hasResearch(s, 'trade_network') ? 1.1 : 1) * (1 + Math.min(0.15, plazas * 0.03));
   addGold(s, Math.round(o.gold * multiplier)); addXp(s, o.xp); eventProgress(s, 'orders', 1, now);
+  questEvent(s, 'order', 1, now);
 }
 
 export function fulfillOrder(s: SaveData, orderId: string, now: number): Res {

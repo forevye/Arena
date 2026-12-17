@@ -2,6 +2,12 @@ import type { FarmAssetId, FarmBiome, FarmCraftRecipe, FarmHarvestId, FarmSeason
 import { FARM_PRODUCT_IDS, addItem, ensureExt, itemCount, takeItems } from '../contract/v3';
 import type { SaveData } from '../types';
 import { mulberry32, hashStr } from '../rng';
+import { FIELD_BLOCKED_REASON, FIELD_ZONE, overlapsFieldZone } from '../rules/field-zone';
+import { footprint } from '../rules/farm';
+import { decorTouchesFootprint, farmAssetRadius } from '../world/decor-geom';
+import { isLandCell, cachedLandSet, plotOfCell } from '../world/plots';
+
+export { farmAssetRadius };
 
 export interface FarmAssetDef {
   id: FarmAssetId; name: string; description: string; price: number; icon: string;
@@ -61,14 +67,6 @@ export function seasonAt(now: number, createdAt: number): FarmSeason {
 export const SEASON_NAMES: Record<FarmSeason, string> = { spring: 'İlkbahar', summer: 'Yaz', autumn: 'Sonbahar', winter: 'Kış' };
 export const SEASON_ICONS: Record<FarmSeason, string> = { spring: '🌸', summer: '☀️', autumn: '🍂', winter: '❄️' };
 
-const TREE_RADIUS = 0.78;
-export function farmAssetRadius(id: FarmAssetId): number {
-  if (['cherry_tree', 'apple_tree', 'peach_tree', 'pear_tree', 'orange_tree', 'plum_tree', 'oak_tree', 'willow_tree'].includes(id)) return TREE_RADIUS;
-  if (['river', 'waterfall', 'lily_pond', 'duck_pond'].includes(id)) return 0.95;
-  if (['spring_arch', 'summer_lantern', 'autumn_bale', 'winter_lights'].includes(id)) return 0.55;
-  if (['stone_path', 'dirt_path', 'gravel_path', 'wood_walkway'].includes(id)) return 0.3;
-  return 0.62;
-}
 const isWater = (id: FarmAssetId): boolean => ['river', 'waterfall', 'lily_pond', 'duck_pond'].includes(id);
 const nearWater = (s: SaveData, x: number, y: number, radius: number): boolean => {
   const placedWater = ensureExt(s).world.decorations.some(d => isWater(d.kind) && Math.hypot(d.x - x, d.y - y) <= radius);
@@ -86,11 +84,16 @@ const nearWater = (s: SaveData, x: number, y: number, radius: number): boolean =
 /** Yerleştirme ön kontrolü: arazi sınırı, bina/dekor çakışması ve suya bağlı öğelerin çevre şartları. */
 export function checkFarmAssetPlacement(s: SaveData, id: FarmAssetId, x: number, y: number, excludeId?: string): { ok: boolean; reason?: string } {
   const world = ensureExt(s).world;
-  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0.35 || y < 0.35 || x > 15.65 || y > 15.65) return { ok: false, reason: 'Öğe çiftlik sınırlarının dışında kalıyor.' };
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return { ok: false, reason: 'Öğe çiftlik sınırlarının dışında kalıyor.' };
+  // Konum ana adanın içinde (eskisi gibi kenar payıyla) ya da SATIN ALINMIŞ bir parselin içinde olmalı.
+  const cell = plotOfCell(Math.floor(x), Math.floor(y));
+  const onHome = cell.gx === 0 && cell.gy === 0;
+  if (onHome ? (x < 0.35 || y < 0.35 || x > 15.65 || y > 15.65) : !isLandCell(cachedLandSet(world.ownedLand), Math.floor(x), Math.floor(y))) return { ok: false, reason: onHome ? 'Öğe çiftlik sınırlarının dışında kalıyor.' : 'Öğe, satın aldığın toprakların dışında kalıyor.' };
   const r = farmAssetRadius(id);
+  if (overlapsFieldZone(x - r, y - r, r * 2, r * 2, 0.15)) return { ok: false, reason: FIELD_BLOCKED_REASON };
+  // Gerçek ayak iziyle çakışma; büyük yapıların altına dekor yerleşmesini engeller.
   for (const b of s.farm.buildings) {
-    const w = b.rot ? 2.1 : 2.1, d = 2.1;
-    if (x + r > b.x - 0.35 && x - r < b.x + w && y + r > b.y - 0.35 && y - r < b.y + d) return { ok: false, reason: 'Bu konum mevcut bir yapıyla çakışıyor.' };
+    if (decorTouchesFootprint(x, y, r, footprint(b))) return { ok: false, reason: 'Bu konum mevcut bir yapıyla çakışıyor.' };
   }
   for (const other of world.decorations) {
     if (other.id === excludeId) continue;
@@ -218,7 +221,12 @@ export function generateFarmBiomes(seed: number, width = 16, height = 16): Recor
   const rng = mulberry32((seed ^ hashStr('living-biomes-v1')) >>> 0);
   const riverY: number[] = [];
   let ry = Math.floor(height * (0.28 + rng() * 0.34));
-  for (let x = 0; x < width; x++) { if (x > 0 && rng() < 0.55) ry += rng() < 0.5 ? -1 : 1; ry = Math.max(2, Math.min(height - 3, ry)); riverY.push(ry); }
+  for (let x = 0; x < width; x++) {
+    if (x > 0 && rng() < 0.55) ry += rng() < 0.5 ? -1 : 1; ry = Math.max(2, Math.min(height - 3, ry));
+    // açık tarla alanının (ve 1 karelik kıyı şeridinin) kuzeyinde kal: nehir tarlalardan geçmesin
+    if (x >= FIELD_ZONE.x - 1 && x <= FIELD_ZONE.x + FIELD_ZONE.w) ry = Math.min(ry, FIELD_ZONE.y - 2);
+    riverY.push(ry);
+  }
   const forestSeeds = Array.from({ length: 5 }, () => ({ x: rng() * width, y: rng() * height, r: 2.2 + rng() * 2.2 }));
   const flowerSeeds = Array.from({ length: 4 }, () => ({ x: rng() * width, y: rng() * height, r: 1.7 + rng() * 1.7 }));
   const hillSeeds = Array.from({ length: 3 }, () => ({ x: rng() * width, y: rng() * height, r: 2 + rng() * 2 }));
@@ -235,11 +243,21 @@ export function generateFarmBiomes(seed: number, width = 16, height = 16): Recor
   }
   // Başlangıç yapı sahasının orta kısmı doğal çayırlık olarak bırakılır; oynanabilir alan değişmez.
   for (let y = 5; y < 11; y++) for (let x = 5; x < 11; x++) if (out[`${x},${y}`] !== 'river') out[`${x},${y}`] = 'meadow';
+  // Açık tarla alanı (+1 kare pay) her zaman düz çayırdır: orman, tepe ve çiçek ormanı tarlaya karışmaz.
+  for (let y = FIELD_ZONE.y - 1; y <= FIELD_ZONE.y + FIELD_ZONE.d; y++) for (let x = FIELD_ZONE.x - 1; x <= FIELD_ZONE.x + FIELD_ZONE.w; x++) {
+    const k = `${x},${y}`;
+    if (out[k] && out[k] !== 'river' && out[k] !== 'riverbank') out[k] = 'meadow';
+  }
   return out;
+}
+/** Eski kayıtlarda nehir, kıyı, orman, tepe veya çiçek ormanı açık tarla alanına taşıyor mu? */
+function biomesTouchFieldZone(b: Record<string, FarmBiome>): boolean {
+  for (let y = FIELD_ZONE.y; y < FIELD_ZONE.y + FIELD_ZONE.d; y++) for (let x = FIELD_ZONE.x; x < FIELD_ZONE.x + FIELD_ZONE.w; x++) if (b[`${x},${y}`] !== 'meadow') return true;
+  return false;
 }
 export function ensureFarmBiomes(s: SaveData): Record<string, FarmBiome> {
   const world = ensureExt(s).world;
-  if (!world.biomes || Object.keys(world.biomes).length < 200) world.biomes = generateFarmBiomes(world.seed);
+  if (!world.biomes || Object.keys(world.biomes).length < 200 || biomesTouchFieldZone(world.biomes)) world.biomes = generateFarmBiomes(world.seed);   // eski kayıtta nehir/orman tarla alanına taşıyorsa aynı tohumdan yeniden üretilir
   return world.biomes;
 }
 

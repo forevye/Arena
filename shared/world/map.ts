@@ -3,6 +3,7 @@ import type { BotFarmSave } from '../types';
 import type { WorldPlot } from '../contract/v3';
 import { hashStr, mulberry32, rngInt, shuffle } from '../rng';
 import cfg from '../balance/world.json' with { type: 'json' };
+import { plotId } from './plots';
 
 interface BotDef { key: string; name: string; botId: string; avatar: string; power: number; trophies: number }
 interface WorldCfg {
@@ -19,7 +20,7 @@ export const EMPTY_PLOT_NAME = C.emptyName;
 /** Sabit düzendeki bir parsel (oyuncuya özgü alanlar yok). */
 export interface BasePlot { id: string; gx: number; gy: number; kind: 'me' | 'land' | 'bot' | 'empty'; ring: number; name: string; level: number; trophies: number; farm?: BotFarmSave }
 
-export const plotId = (gx: number, gy: number): string => `w${gx}_${gy}`;
+export { plotId };   // tanım shared/world/plots.ts'te (kural katmanı ve arayüz aynı kimliği kullanır)
 export const blockOf = (g: number): number => Math.floor(g / BLOCK_SIZE);
 export const ringOf = (gx: number, gy: number): number => Math.max(Math.abs(blockOf(gx)), Math.abs(blockOf(gy)));
 

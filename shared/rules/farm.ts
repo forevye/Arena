@@ -1,6 +1,9 @@
 // Hisar (iç ad: farm) yerleşimi, bina inşa/geliştirme, üretim ve depo kuralları
 import type { BuildingDef, BuildingInst, BuildingKind, BuildingLevelDef, SaveData } from '../types';
 import { B, BUILDING_MAP, RAID } from './data';
+import { cachedLandSet, isLandCell, landSetOf, type LandSet } from '../world/plots';
+import { decorTouchesFootprint, farmAssetRadius } from '../world/decor-geom';
+import { questEvent } from './progress';
 
 export const def = (kind: BuildingKind): BuildingDef => BUILDING_MAP[kind];
 export const levelDef = (kind: BuildingKind, level: number): BuildingLevelDef => {
@@ -20,16 +23,34 @@ export const BUILD_MAX: number = RAID.buildMax;
 export const GRID_W: number = RAID.gridW;
 export const GRID_H: number = RAID.gridH;
 
-export interface FarmBounds { min: number; max: number }
-export const farmBounds = (areaLevel: number = 0): FarmBounds => {
+/**
+ * Yapı alanı: ana adadaki kare (`min`..`max`, genişletme seviyesiyle büyür) + satın alınmış parsellerin tamamı (`land`).
+ * `land` yoksa davranış eski kayıtlarla birebir aynıdır.
+ */
+export interface FarmBounds { min: number; max: number; land?: LandSet }
+export const farmBounds = (areaLevel: number = 0, land?: LandSet | readonly string[] | null): FarmBounds => {
   // Ana üs adası 16×16 çizilir; iki açılabilir halka bu görsel zeminin sınırları içindedir.
   // Daha geniş ülke arazisi, dünya haritasındaki satın alınabilir parsellerle devam eder.
   const level = Math.max(0, Math.min(2, Math.floor(Number.isFinite(areaLevel) ? areaLevel : 0)));
-  return { min: BUILD_MIN - level, max: BUILD_MAX + level };
+  const b: FarmBounds = { min: BUILD_MIN - level, max: BUILD_MAX + level };
+  const set = land == null ? undefined : land instanceof Set ? land : Array.isArray(land) ? cachedLandSet(land as readonly string[]) ?? landSetOf(land as readonly string[]) : undefined;
+  if (set && set.size > 0) b.land = set;
+  return b;
 };
+/** Kayıttaki genişletme seviyesi + satın alınmış araziler = bu oyuncunun gerçek yapı alanı. */
+export const saveBounds = (save: Pick<SaveData, 'farm' | 'ext'>): FarmBounds => farmBounds(save.farm.areaLevel, save.ext?.world.ownedLand);
+
+/** Tek hücre yapı alanında mı? (ana ada karesi ya da satın alınmış bir parselin hücresi) */
+export function cellBuildable(bounds: FarmBounds, cx: number, cy: number): boolean {
+  if (cx >= bounds.min && cy >= bounds.min && cx < bounds.max && cy < bounds.max) return true;
+  return isLandCell(bounds.land, cx, cy);
+}
 
 export function inBuildArea(x: number, y: number, w: number, d: number, bounds: FarmBounds = farmBounds()): boolean {
-  return x >= bounds.min && y >= bounds.min && x + w <= bounds.max && y + d <= bounds.max;
+  if (x >= bounds.min && y >= bounds.min && x + w <= bounds.max && y + d <= bounds.max) return true;   // tamamen ana adada
+  if (!bounds.land) return false;
+  for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) if (!cellBuildable(bounds, x + i, y + j)) return false;
+  return true;
 }
 
 export function canPlace(buildings: readonly BuildingInst[], kind: BuildingKind, x: number, y: number, rot: 0 | 1 = 0, ignoreId?: string, bounds: FarmBounds = farmBounds()): { ok: boolean; reason?: string } {
@@ -44,31 +65,59 @@ export function canPlace(buildings: readonly BuildingInst[], kind: BuildingKind,
   return { ok: true };
 }
 
+/** Yerleştirilmiş serbest dekorlardan (ağaç, yol, su...) biri bu ayak izine değiyor mu? */
+export function decorBlocks(decorations: readonly { kind: string; x: number; y: number }[] | undefined, f: { x: number; y: number; w: number; d: number }): boolean {
+  if (!decorations) return false;
+  for (const o of decorations) if (decorTouchesFootprint(o.x, o.y, farmAssetRadius(o.kind as Parameters<typeof farmAssetRadius>[0]), f)) return true;
+  return false;
+}
+
+/**
+ * Kayıt farkındalıklı yerleştirme denetimi: yapı alanı (ana ada + satın alınmış araziler) + yapı çakışması +
+ * yerleştirilmiş dekorlarla çakışma. `build`, `moveBuilding` ve arayüz aynı denetimi kullanır.
+ */
+export function placementProblem(save: Pick<SaveData, 'farm' | 'ext'>, kind: BuildingKind, x: number, y: number, rot: 0 | 1 = 0, ignoreId?: string): { ok: boolean; reason?: string } {
+  const base = canPlace(save.farm.buildings, kind, x, y, rot, ignoreId, saveBounds(save));
+  if (!base.ok) return base;
+  if (decorBlocks(save.ext?.world.decorations, footprint({ kind, x, y, rot }))) return { ok: false, reason: 'Burada bir dekor var: önce taşı ya da depoya kaldır.' };
+  return { ok: true };
+}
+
 /** `canPlace`'in kare kare (ızgara hücresi) sonuçları — yerleştirme önizlemesinde yeşil/kırmızı boyamak için. */
-export function placementCells(buildings: readonly BuildingInst[], kind: BuildingKind, x: number, y: number, rot: 0 | 1 = 0, ignoreId?: string, bounds: FarmBounds = farmBounds()): { x: number; y: number; ok: boolean }[] {
+export function placementCells(buildings: readonly BuildingInst[], kind: BuildingKind, x: number, y: number, rot: 0 | 1 = 0, ignoreId?: string, bounds: FarmBounds = farmBounds(), decorations?: readonly { kind: string; x: number; y: number }[]): { x: number; y: number; ok: boolean }[] {
   const f = footprint({ kind, x, y, rot });
   const out: { x: number; y: number; ok: boolean }[] = [];
   for (let j = 0; j < f.d; j++) for (let i = 0; i < f.w; i++) {
     const cx = f.x + i, cy = f.y + j;
-    let ok = cx >= bounds.min && cy >= bounds.min && cx < bounds.max && cy < bounds.max;
+    let ok = cellBuildable(bounds, cx, cy);
     if (ok) for (const o of buildings) {
       if (o.id === ignoreId) continue;
       const g = footprint(o);
       if (cx >= g.x && cx < g.x + g.w && cy >= g.y && cy < g.y + g.d) { ok = false; break; }
     }
+    if (ok && decorations && decorBlocks(decorations, { x: cx, y: cy, w: 1, d: 1 })) ok = false;
     out.push({ x: cx, y: cy, ok });
   }
   return out;
 }
 
+/** Arama yarıçapı (hücre): satın alınmış arazi varken en yakın boş yer bu pencerede aranır. */
+const FREE_SPOT_RADIUS = 24;
 /** Verilen noktaya (varsayılan: yapı alanının ortası) en yakın boş konumu bulur (yeni inşa için). */
-export function findFreeSpot(buildings: readonly BuildingInst[], kind: BuildingKind, rot: 0 | 1 = 0, near?: { x: number; y: number }, bounds: FarmBounds = farmBounds()): { x: number; y: number } | null {
+export function findFreeSpot(buildings: readonly BuildingInst[], kind: BuildingKind, rot: 0 | 1 = 0, near?: { x: number; y: number }, bounds: FarmBounds = farmBounds(), decorations?: readonly { kind: string; x: number; y: number }[]): { x: number; y: number } | null {
   const cx = near ? near.x : (bounds.min + bounds.max) / 2, cy = near ? near.y : (bounds.min + bounds.max) / 2;
+  let x0 = bounds.min, x1 = bounds.max, y0 = bounds.min, y1 = bounds.max;
+  if (bounds.land) {   // araziler ana adanın dışında olabilir: arama penceresi `near` çevresine genişler (bellek/CPU sınırlı)
+    x0 = Math.min(x0, Math.floor(cx) - FREE_SPOT_RADIUS); x1 = Math.max(x1, Math.ceil(cx) + FREE_SPOT_RADIUS);
+    y0 = Math.min(y0, Math.floor(cy) - FREE_SPOT_RADIUS); y1 = Math.max(y1, Math.ceil(cy) + FREE_SPOT_RADIUS);
+  }
   let best: { x: number; y: number; d: number } | null = null;
-  for (let y = bounds.min; y < bounds.max; y++) for (let x = bounds.min; x < bounds.max; x++) {
-    if (!canPlace(buildings, kind, x, y, rot, undefined, bounds).ok) continue;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const d = Math.abs(x - cx) + Math.abs(y - cy);
-    if (!best || d < best.d) best = { x, y, d };
+    if (best && d >= best.d) continue;   // önce ucuz mesafe elemesi
+    if (!canPlace(buildings, kind, x, y, rot, undefined, bounds).ok) continue;
+    if (decorations && decorBlocks(decorations, footprint({ kind, x, y, rot }))) continue;
+    best = { x, y, d };
   }
   return best ? { x: best.x, y: best.y } : null;
 }
@@ -95,6 +144,9 @@ export const freeBuilders = (save: Pick<SaveData, 'farm'>): number => Math.max(0
 
 export const walletCap = (save: Pick<SaveData, 'farm'>): number =>
   B.walletBaseCap + save.farm.buildings.filter(b => b.kind === 'storage' && b.level >= 1).reduce((s, b) => s + (levelDef('storage', b.level).capacity ?? 0), 0);
+/** Öz cüzdanı üst sınırı: taban + her laboratuvarın kapasitesi. Yalnızca laboratuvardan toplamayı sınırlar (sandık/görev ödülleri altın gibi sınırı aşabilir). */
+export const essenceCap = (save: Pick<SaveData, 'farm'>): number =>
+  B.economy.essenceBaseCap + save.farm.buildings.filter(b => b.kind === 'lab' && b.level >= 1).reduce((s, b) => s + (levelDef('lab', b.level).capacity ?? 0), 0);
 export const protectedGold = (buildings: readonly BuildingInst[], gold: number): number => {
   const p = buildings.filter(b => b.kind === 'storage' && b.level >= 1).reduce((s, b) => { const l = levelDef('storage', b.level); return s + (l.capacity ?? 0) * (l.protectPct ?? 0) / 100; }, 0);
   return Math.min(gold, Math.round(p));
@@ -134,7 +186,7 @@ export function canBuild(save: SaveData, kind: BuildingKind): Result {
 export function build(save: SaveData, kind: BuildingKind, x: number, y: number, rot: 0 | 1, now: number): Result & { building?: BuildingInst } {
   const c = canBuild(save, kind);
   if (!c.ok) return c;
-  const p = canPlace(save.farm.buildings, kind, x, y, rot, undefined, farmBounds(save.farm.areaLevel));
+  const p = placementProblem(save, kind, x, y, rot);
   if (!p.ok) return p;
   const l = levelDef(kind, 1);
   save.res.gold -= l.cost;
@@ -142,6 +194,7 @@ export function build(save: SaveData, kind: BuildingKind, x: number, y: number, 
   if (l.time > 0) b.upgrading = { toLevel: 1, startedAt: now, endsAt: now + l.time * 1000 };
   if (isProducer(kind)) { b.prodAt = now; b.stock = 0; }
   save.farm.buildings.push(b);
+  if (kind !== 'fence') questEvent(save, 'buildUpgrade', 1, now);      // ucuz duvar döşeyerek görev/başarım şişirilemez
   return { ok: true, building: b };
 }
 
@@ -170,6 +223,7 @@ export function startUpgrade(save: SaveData, id: string, now: number): UpgradeIn
   syncProduction(b, now);
   if (info.time <= 0) { b.level = info.toLevel; if (isProducer(b.kind)) { b.prodAt = now; } }
   else b.upgrading = { toLevel: info.toLevel, startedAt: now, endsAt: now + info.time * 1000 };
+  if (b.kind !== 'fence') questEvent(save, 'buildUpgrade', 1, now);
   return info;
 }
 
@@ -205,7 +259,7 @@ export function speedUp(save: SaveData, id: string, now: number): Result & { gem
 export function moveBuilding(save: SaveData, id: string, x: number, y: number, rot: 0 | 1): Result {
   const b = save.farm.buildings.find(o => o.id === id);
   if (!b) return { ok: false, reason: 'Yapı bulunamadı.' };
-  const p = canPlace(save.farm.buildings, b.kind, x, y, rot, id, farmBounds(save.farm.areaLevel));
+  const p = placementProblem(save, b.kind, x, y, rot, id);
   if (!p.ok) return p;
   b.x = x; b.y = y; b.rot = rot;
   return { ok: true };
@@ -223,10 +277,15 @@ export function collect(save: SaveData, id: string, now: number): Result & { gol
     if (space <= 0) return { ok: false, reason: 'Depo dolu! Depoyu geliştir ya da altın harca.', ...none };
     const take = Math.min(avail, space);
     b.stock! -= take; save.res.gold += take; save.stats.goldEarned += take;
+    questEvent(save, 'collect', 1, now);        // "kaynak topla" görevi/başarımı; altın görevi (savaş/sandık altını) eskisi gibi kalır
     return { ok: true, gold: take, essence: 0 };
   }
-  b.stock! -= avail; save.res.essence += avail;
-  return { ok: true, gold: 0, essence: avail };
+  const space = essenceCap(save) - save.res.essence;
+  if (space <= 0) return { ok: false, reason: 'Öz deposu dolu! Biraz öz harca (kart geliştir).', ...none };
+  const take = Math.min(avail, space);
+  b.stock! -= take; save.res.essence += take;
+  questEvent(save, 'collect', 1, now);
+  return { ok: true, gold: 0, essence: take };
 }
 
 /** İlk iki genişletme eski fiyatları korur; devamında maliyet kademeli artar. */
@@ -286,11 +345,12 @@ export function buildFencePath(save: SaveData, cells: readonly { x: number; y: n
   const cost = levelDef('fence', 1).cost * unique.length;
   if (save.res.gold < cost) return { ok: false, reason: `Bu çizgi için ${cost} altın gerekiyor.`, buildings: [] };
   const virtual = [...save.farm.buildings];
-  const bounds = farmBounds(save.farm.areaLevel);
+  const bounds = saveBounds(save);
   for (let i = 0; i < unique.length; i++) {
     const cell = unique[i];
     const check = canPlace(virtual, 'fence', cell.x, cell.y, 0, undefined, bounds);
     if (!check.ok) return { ok: false, reason: check.reason, buildings: [] };
+    if (decorBlocks(save.ext?.world.decorations, footprint({ kind: 'fence', x: cell.x, y: cell.y, rot: 0 }))) return { ok: false, reason: 'Burada bir dekor var: önce taşı ya da depoya kaldır.', buildings: [] };
     virtual.push({ id: `preview_${i}`, kind: 'fence', x: cell.x, y: cell.y, level: 1, rot: 0 });
   }
   const buildings: BuildingInst[] = [];

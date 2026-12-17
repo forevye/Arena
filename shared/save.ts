@@ -1,10 +1,13 @@
 // Kayıt oluşturma, sürüm göçü ve içe aktarılan verinin temizlenmesi
-import type { BuildingInst, BuildingKind, BotFarmSave, ChestSlot, ChestType, SaveData } from './types';
+import type { BuildingInst, BuildingKind, BotFarmSave, ChestSlot, ChestType, SaveData, TrainJob } from './types';
 import { mulberry32, type Rng } from './rng';
 import { B, BUILDING_MAP, CARD_MAP, DECK_SIZE, MAX_TROOPS, isTroop } from './rules/data';
 import { defaultFarm, canPlace, farmBounds, isProducer, levelDef } from './rules/farm';
-import { addChest, ensureQuests } from './rules/progress';
+import { WORLD_LIMIT, isLandCell, type LandSet } from './world/plots';
+import { addChest, ensureQuests, questDef } from './rules/progress';
+import { cleanLive, defaultLive } from './liveops/state';
 import { armyTotal, checkDeck, sanitizeReserveToDeck, suggestReserve } from './rules/army';
+import { reconcileArmy } from './rules/training';
 import {
   ANIMAL_IDS, CROP_IDS, ITEM_IDS, MAX_FIELDS, MAX_SILO_LEVEL, START_FIELDS, defaultExt, siloCapacity,
   FARM_PRODUCT_IDS, type AnimalId, type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState, type LandDevelopment, type LivestockPen, type ResearchId, type FarmAssetId, type FarmDecoration, type FarmHarvestId, type FarmBiome, type FarmCraftJob,
@@ -87,7 +90,7 @@ export function newSave(now: number, seed: number = (now ^ 0x9e3779b9) >>> 0): S
     profile: { name: 'Oyuncu' + (100 + Math.floor(rng() * 900)), tag: makeTag(rng), avatar: 'dreadguard', level: 1, xp: 0 },
     res: { gold: B.startGold, gems: B.startGems, essence: B.startEssence, trophies: 0, bestTrophies: 0 },
     cards,
-    army: { reserve: { ...B.starterReserve } },
+    army: { reserve: { ...B.starterReserve }, ready: { ...B.starterReserve }, queue: [] },
     deck: [...B.starterDeck],
     raidSpells: ['lightning', 'heal', 'haste'],
     farm: defaultFarm(now),
@@ -103,6 +106,7 @@ export function newSave(now: number, seed: number = (now ^ 0x9e3779b9) >>> 0): S
     flags: { tutorialDone: false, seen: {} },
     clan: { chat: [], requestCard: null, requestAt: 0 },
     ext: defaultExt(seed),
+    live: defaultLive(),
   };
   for (const t of B.starterChests) addChest(save, t as ChestType, now, true);
   ensureQuests(save, now, rng);
@@ -209,6 +213,7 @@ function cleanWorld(raw: unknown, fb: WorldState): WorldState {
   const ownedLand = Array.isArray(raw.ownedLand)
     ? Array.from(new Set(raw.ownedLand.filter((v): v is string => typeof v === 'string' && /^w-?\d+_-?\d+$/.test(v) && v.length <= EXT_LIMITS.plotId))).slice(0, EXT_LIMITS.ownedLand)
     : [];
+  const landSet: LandSet = new Set(ownedLand);
   const landUse: Record<string, LandDevelopment> = {};
   if (isObj(raw.landUse)) for (const [id, use] of Object.entries(raw.landUse)) {
     if (ownedLand.includes(id) && LAND_USES.includes(use as LandDevelopment) && Object.keys(landUse).length < EXT_LIMITS.ownedLand) landUse[id] = use as LandDevelopment;
@@ -218,8 +223,15 @@ function cleanWorld(raw: unknown, fb: WorldState): WorldState {
   const decorations: FarmDecoration[] = [];
   if (Array.isArray(raw.decorations)) for (const item of raw.decorations) {
     if (decorations.length >= EXT_LIMITS.decorations || !isObj(item) || typeof item.id !== 'string' || !item.id.trim() || item.id.length > 80 || !ASSETS.includes(item.kind as FarmAssetId)) continue;
-    const x = num(item.x, -1, 0, 16), y = num(item.y, -1, 0, 16), plantedAt = tm(item.plantedAt), readyAt = tm(item.readyAt);
-    if (x < 0 || y < 0 || plantedAt === null || readyAt === null || decorations.some(d => d.id === item.id)) continue;
+    // Konum ana adada (0..16) ya da satın alınmış bir parselde olmalı; aksi halde eski davranış: ana adaya kıstırılır (öğe kaybolmaz).
+    const LIM = WORLD_LIMIT * 16 + 16;
+    let x = num(item.x, -1, -LIM, LIM), y = num(item.y, -1, -LIM, LIM);
+    const plantedAt = tm(item.plantedAt), readyAt = tm(item.readyAt);
+    if (x === -1 && typeof item.x !== 'number') continue;
+    if (y === -1 && typeof item.y !== 'number') continue;
+    const onHome = x >= 0 && y >= 0 && x <= 16 && y <= 16;
+    if (!onHome && !isLandCell(landSet, Math.floor(x), Math.floor(y))) { x = Math.min(16, Math.max(0, x)); y = Math.min(16, Math.max(0, y)); }
+    if (plantedAt === null || readyAt === null || decorations.some(d => d.id === item.id)) continue;
     decorations.push({ id: item.id, kind: item.kind as FarmAssetId, x, y, ...(item.rot === 1 ? { rot: 1 as const } : item.rot === 0 ? { rot: 0 as const } : {}), plantedAt, readyAt, harvests: int(item.harvests, 0, 0, 1e6) });
   }
   const assetInventory: Partial<Record<FarmAssetId, number>> = {};
@@ -305,16 +317,17 @@ export function repairDeckAndArmy(save: SaveData): void {
   // her deste birliğinin en az 1 adedi olmalı; toplam 10'u aşmamalı
   if (armyTotal(reserve) > MAX_TROOPS || deck.some(id => isTroop(CARD_MAP[id]) && !reserve[id])) reserve = suggestReserve(deck, reserve);
   save.army.reserve = reserve;
+  reconcileArmy(save);
   const spells = save.raidSpells.filter(id => CARD_MAP[id] && !isTroop(CARD_MAP[id]) && owned(id));
   save.raidSpells = Array.from(new Set(spells)).slice(0, B.raid.spellSlots);
 }
 
-function cleanFarm(raw: unknown, now: number, fallback: SaveData['farm']): SaveData['farm'] {
+function cleanFarm(raw: unknown, now: number, fallback: SaveData['farm'], land?: LandSet): SaveData['farm'] {
   if (!isObj(raw) || !Array.isArray(raw.buildings)) return fallback;
   const out: BuildingInst[] = [];
   let nextId = int(raw.nextId, 0, 0, 1e6);
   const areaLevel = int(raw.areaLevel, 0, 0, 2);
-  const bounds = farmBounds(areaLevel);
+  const bounds = farmBounds(areaLevel, land);   // satın alınmış arazideki yapılar yeniden yüklemede silinmez
   for (const r of raw.buildings) {
     if (!isObj(r)) continue;
     const kind = r.kind as BuildingKind;
@@ -379,10 +392,15 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
       }
       s.army.garrison = g;
     }
+    // Eğitim durumu: eski kayıtta yok → plan eğitilmiş sayılır (reconcileArmy). Değerler orada budanır.
+    if (isObj(raw.army.ready)) s.army.ready = { ...(raw.army.ready as Record<string, number>) }; else delete s.army.ready;
+    s.army.queue = Array.isArray(raw.army.queue) ? (raw.army.queue as TrainJob[]) : [];
   }
   if (Array.isArray(raw.deck)) s.deck = raw.deck.filter((x): x is string => typeof x === 'string');
   if (Array.isArray(raw.raidSpells)) s.raidSpells = raw.raidSpells.filter((x): x is string => typeof x === 'string');
-  s.farm = cleanFarm(raw.farm, now, s.farm);
+  // ext (satın alınmış araziler dahil) hisardan ÖNCE temizlenir: arazideki yapılar ancak böyle doğrulanabilir.
+  s.ext = cleanExt(raw.ext, defaultExt(s.createdAt >>> 0)); // ext'i olmayan eski kayıtta ensureExt ile aynı tohum
+  s.farm = cleanFarm(raw.farm, now, s.farm, new Set(s.ext.world.ownedLand));
   if (Array.isArray(raw.chests)) s.chests = Array.from({ length: B.chestSlots }, (_, i) => {
     const c = (raw.chests as unknown[])[i];
     if (!isObj(c) || !B.chests.some(t => t.id === c.type)) return null;
@@ -394,7 +412,7 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
   if (isObj(raw.daily)) s.daily = { lastClaimDay: str(raw.daily.lastClaimDay, '', 12), streak: int(raw.daily.streak, 0, 0, 1000) };
   if (isObj(raw.quests) && Array.isArray(raw.quests.list)) s.quests = {
     day: str(raw.quests.day, '', 12),
-    list: raw.quests.list.filter(isObj).filter(q => B.quests.some(d => d.id === q.id)).map(q => ({ id: String(q.id), progress: int(q.progress, 0, 0, 1e6), claimed: !!q.claimed })),
+    list: raw.quests.list.filter(isObj).filter(q => typeof q.id === 'string' && !!questDef(q.id)).map(q => ({ id: String(q.id), progress: int(q.progress, 0, 0, questDef(String(q.id))?.goal ?? 1e6), claimed: !!q.claimed })),
   };
   if (isObj(raw.achievements)) { s.achievements = {}; for (const [k, v] of Object.entries(raw.achievements)) if (v === true && B.achievements.some(a => a.id === k)) s.achievements[k] = true; }
   if (isObj(raw.stats)) for (const k of Object.keys(s.stats) as (keyof SaveData['stats'])[]) s.stats[k] = int(raw.stats[k], 0, 0, 1e9);
@@ -422,7 +440,8 @@ export function normalizeSave(raw: unknown, now: number): SaveData {
     requestAt: num(raw.clan.requestAt, 0),
   };
   if (isObj(raw.legacyCards)) s.legacyCards = raw.legacyCards as SaveData['legacyCards'];
-  s.ext = cleanExt(raw.ext, defaultExt(s.createdAt >>> 0)); // ext'i olmayan eski kayıtta ensureExt ile aynı tohum
+  s.ext = cleanExt(raw.ext, defaultExt(s.createdAt >>> 0)); // eski kayıtlar için güvenli ext varsayılanı
+  s.live = cleanLive(raw.live, now);                        // varsa doğrulanır, yoksa güvenli liveops varsayılanı
   repairDeckAndArmy(s);
   ensureQuests(s, now, mulberry32(now));
   return s;
@@ -446,6 +465,7 @@ export function migrateLegacy(raw: Record<string, unknown>, now: number): SaveDa
     }
     if (total > 0) {
       s.army.reserve = reserve;
+      delete s.army.ready;   // eski kayıt: plan eğitilmiş sayılır (reconcileArmy)
       const troops = Object.keys(reserve);
       const spells = s.deck.filter(id => !isTroop(CARD_MAP[id]));
       s.deck = [...troops, ...spells].slice(0, DECK_SIZE);

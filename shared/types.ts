@@ -44,15 +44,30 @@ export type CardDef = TroopDef | SpellCardDef;
 export type AnimalDef = TroopDef;
 
 export type BuildingKind =
-  | 'barn' | 'shelter' | 'camp' | 'goldfield' | 'storage' | 'lab' | 'tower' | 'fence' | 'board' | 'clanhouse';
+  | 'barn' | 'shelter' | 'camp' | 'goldfield' | 'storage' | 'lab' | 'tower' | 'archer' | 'mortar' | 'shrine' | 'fence' | 'board' | 'clanhouse';
 
 export interface BuildingLevelDef {
   cost: number; time: number; hp: number;
   perHour?: number; capacity?: number; protectPct?: number;
+  /** Savunma: hasar, saldırı aralığı (sn) ve menzil (kare). */
   dmg?: number; atkInterval?: number; range?: number;
+  /** Savunma: bu mesafeden yakın hedeflere atamaz (kare). */
+  minRange?: number;
+  /** Savunma (alan): isabet noktası çevresindeki yarıçap (kare); alandaki tüm saldırganlar `dmg` alır. */
+  splash?: number;
+  /** Savunma (destek): yavaşlatma oranı (0..1) ve süresi (sn); menzildeki tüm saldırganlara uygulanır. */
+  slow?: number; slowSec?: number;
+  /** Savunma (destek): her atımda menzildeki savunma birliklerine verilen can. */
+  heal?: number;
 }
+/** Savunma yapısı sınıfı ve hedefleme kuralı (açık ve deterministik). */
+export type DefenseClass = 'single' | 'ranged' | 'area' | 'support';
+export type DefenseTarget = 'nearest' | 'weakest' | 'cluster' | 'aura';
+export interface DefenseRule { cls: DefenseClass; target: DefenseTarget }
 export interface BuildingDef {
   id: BuildingKind; name: string; w: number; d: number; maxLevel: number; role: string; desc: string;
+  /** Yalnızca savunma yapılarında: sınıf ve hedefleme kuralı. */
+  defense?: DefenseRule;
   levels: BuildingLevelDef[];
   limits?: Record<string, number[]>;
   maxLevelByBarn?: Record<string, number[]>;
@@ -98,6 +113,9 @@ export interface SaveStats {
   stars: number; cardsPlayed: number; spellsCast: number; goldEarned: number; damage: number; towersDestroyed: number;
 }
 
+/** Eğitim kuyruğundaki tek birlik. Zaman damgaları yalnızca etkin (ilk) işte bulunur; sıradakiler etkinleşince hesaplanır. */
+export interface TrainJob { uid: string; id: string; dur: number; cost: number; startedAt?: number; endsAt?: number }
+
 export interface SaveData {
   v: 2;
   /** İçerik sürümü: ext içeriği geriye uyumlu biçimde genişletilebilir. */
@@ -108,7 +126,8 @@ export interface SaveData {
   profile: { name: string; tag: string; avatar: string; level: number; xp: number };
   res: { gold: number; gems: number; essence: number; trophies: number; bestTrophies: number };
   cards: Record<string, CardState>;
-  army: { reserve: Record<string, number>; garrison?: Record<string, number> };
+  /** reserve: savaş planı (en çok 10); ready: eğitilmiş, baskına hazır birlikler; queue: Kışla eğitim kuyruğu. Eski kayıtlarda ready/queue yoktur (reserve hazır sayılır). */
+  army: { reserve: Record<string, number>; garrison?: Record<string, number>; ready?: Record<string, number>; queue?: TrainJob[] };
   deck: string[];
   raidSpells: string[];
   farm: { buildings: BuildingInst[]; nextId: number; /** İsteğe bağlı alan genişletmesi (eski v2 kayıtlarında yoktur). */ areaLevel?: number; /** Sökülen çevre dekorlarının kararlı kimlikleri. */ clearedDecor?: string[] };
@@ -124,6 +143,8 @@ export interface SaveData {
   flags: { tutorialDone: boolean; seen: Record<string, true> };
   /** Tarım, ticaret, dünya (shared/contract/v3.ts). */
   ext?: import('./contract/v3').ExtState;
+  /** Canlı işlemler: haftalık görev, kademeli başarım, etkinlik, savaş geçmişi, kahramanlar (shared/liveops/state.ts). Eski kayıtlarda yoktur. */
+  live?: import('./liveops/state').LiveState;
   clan: { chat: ChatMsg[]; requestCard: string | null; requestAt: number };
 }
 
@@ -153,4 +174,18 @@ export interface BattleResult {
   stats: BattleStats;
   yourTowers: number; theirTowers: number;   // arena: yıkılan kule sayıları
   loot?: number;                             // baskın: ganimet (altın)
+  /** Baskın: saldıran tarafın kart başına kaybettiği (ölen) birlik sayısı. */
+  losses?: Record<string, number>;
+  /** Baskın/savunma: savunma yapılarının savaştaki performansı (savaş raporu). */
+  defenses?: DefenseReport[];
+}
+/** Bir savunma yapısının tek savaştaki dökümü. */
+export interface DefenseReport {
+  id: string; kind: BuildingKind; level: number;
+  shots: number;      // atış/atım sayısı
+  damage: number;     // saldırganlara verilen toplam hasar
+  kills: number;      // düşürülen saldırgan birlik
+  slowed: number;     // yavaşlatılan birlik sayısı (destek)
+  healed: number;     // iyileştirilen can (destek)
+  destroyed: boolean; // savaş sonunda yıkıldı mı
 }

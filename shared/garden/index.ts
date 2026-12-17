@@ -6,7 +6,7 @@ import {
   addItem, defaultExt, ensureExt,
   type CropId, type CropInfo, type GardenState, type Planting, type Res,
 } from '../contract/v3';
-import { addXp } from '../rules/progress';
+import { addXp, questEvent } from '../rules/progress';
 import data from '../balance/garden.json' with { type: 'json' };
 import { hasResearch, eventProgress } from '../progression';
 
@@ -61,6 +61,7 @@ export function harvest(s: SaveData, field: number, now: number): Res {
   ensureExt(s).garden.fields[field] = null;
   addXp(s, info.xp);
   eventProgress(s, 'harvests', 1, now);
+  questEvent(s, 'harvest', 1, now);
   return { ok: true };
 }
 

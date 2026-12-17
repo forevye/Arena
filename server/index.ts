@@ -43,6 +43,8 @@ export async function handle(request: Request, env: Env, now: number): Promise<R
   if (url.pathname === '/api/health' && request.method === 'GET') {
     return json({ ok: true, service: 'arena-api', database: !!env.DB });
   }
+  // İstemci saatini kalibre etmek için sunucu saati (kimlik ve veritabanı gerekmez; /api/health yanıtı değişmedi).
+  if (url.pathname === '/api/time' && request.method === 'GET') return json({ ok: true, serverNow: now });
   if (url.pathname === '/api/save') {
     if (!env.DB) return json({ ok: false, error: 'D1 database is not connected.' }, 503);
     const id = request.headers.get('X-Player-Id');

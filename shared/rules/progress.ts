@@ -3,11 +3,15 @@ import type { BattleResult, ChestSlot, ChestType, Rarity, Rewards, SaveData } fr
 import { B, CARDS, CHEST_MAP, RARITY_ORDER } from './data';
 import { grantCard, regionIndex } from './cards';
 import { pick, rngInt, weighted, type Rng } from '../rng';
+import { EXTRA_DAILY, type GameEvent, type LiveReward, type QuestDefX } from '../liveops/defs';
+import { liveFeed } from '../liveops/feed';
+import { utcDayKey } from '../liveops/time';
 
-export const dayKey = (now: number): string => {
-  const d = new Date(now);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+/**
+ * Gün anahtarı UTC'dir (sunucunun günü; server/config.ts ile aynı): günlük giriş, görevler, bot ödül sınırı
+ * ve dünya saldırı sınırı cihazın saat dilimine değil tek bir sınıra göre yenilenir (Türkiye'de 03:00).
+ */
+export const dayKey = (now: number): string => utcDayKey(now);
 
 /* ── Altın / XP / seviye ── */
 export function addGold(save: SaveData, n: number): void {
@@ -135,7 +139,7 @@ export function claimDaily(save: SaveData, now: number): { ok: boolean; reason?:
 export function ensureQuests(save: SaveData, now: number, rng: Rng): boolean {
   const day = dayKey(now);
   if (save.quests.day === day && save.quests.list.length) return false;
-  const pool = B.quests.slice();
+  const pool: { id: string }[] = [...B.quests, ...EXTRA_DAILY.filter(d => (d.minLevel ?? 1) <= save.profile.level)];
   const list: { id: string; progress: number; claimed: boolean }[] = [];
   while (list.length < B.dailyQuestCount && pool.length) {
     const q = pool.splice(Math.floor(rng() * pool.length), 1)[0];
@@ -144,24 +148,47 @@ export function ensureQuests(save: SaveData, now: number, rng: Rng): boolean {
   save.quests = { day, list };
   return true;
 }
-export type QuestEvent = 'battle' | 'win' | 'cardPlayed' | 'goldEarned' | 'stars' | 'cardUpgrade' | 'buildUpgrade' | 'spellCast';
-export function questEvent(save: SaveData, event: QuestEvent, amount = 1): void {
+export type QuestEvent = GameEvent;
+/** Günlük görev tanımı: mevcut B.quests + ek günlük görevler. */
+export function questDef(id: string): QuestDefX | undefined {
+  const d = B.quests.find(q => q.id === id);
+  return d ? (d as unknown as QuestDefX) : EXTRA_DAILY.find(q => q.id === id);
+}
+/**
+ * Gerçek bir oyun olayını işler: günlük görevleri besler, ardından haftalık görev / başarım sayacı /
+ * etkinlik ilerlemesi için canlı işlemlere iletir. `now` bilinmiyorsa son güvenilir saat kullanılır.
+ */
+export function questEvent(save: SaveData, event: QuestEvent, amount = 1, now?: number): void {
   for (const q of save.quests.list) {
-    const def = B.quests.find(d => d.id === q.id);
+    const def = questDef(q.id);
     if (def && def.event === event && !q.claimed) q.progress = Math.min(def.goal, q.progress + amount);
   }
+  liveFeed(save, event, amount, now);
 }
+
+/**
+ * Ödülü TEK yerden verir. Sandıklı ödül yuva yoksa hiçbir şey vermez (kısmi ödül yok → alınabilir olduğunda tamamı verilir).
+ * `feed`: altın "kazanılan altın" görev/etkinlik ilerlemesini de besler mi (eski günlük görev davranışı korunur;
+ * yeni sistemler ödül altınıyla başka görevleri şişirmesin diye false verir).
+ */
+export function grantReward(save: SaveData, r: LiveReward, now: number, feed = false): { ok: boolean; reason?: string } {
+  if (r.chest && !save.chests.some(s => !s)) return { ok: false, reason: 'Sandık yuvaların dolu. Önce bir sandık aç.' };
+  if (r.gold) { if (feed) addGold(save, r.gold); else { save.res.gold += r.gold; save.stats.goldEarned += r.gold; } }
+  if (r.gems) save.res.gems += r.gems;
+  if (r.essence) save.res.essence += r.essence;
+  if (r.xp) addXp(save, r.xp);
+  if (r.chest) addChest(save, r.chest, now, true);
+  return { ok: true };
+}
+
 export function claimQuest(save: SaveData, id: string, now: number): { ok: boolean; reason?: string } {
   const q = save.quests.list.find(x => x.id === id);
-  const def = B.quests.find(d => d.id === id);
+  const def = q ? questDef(id) : undefined;
   if (!q || !def) return { ok: false, reason: 'Görev bulunamadı.' };
   if (q.claimed) return { ok: false, reason: 'Ödül zaten alındı.' };
   if (q.progress < def.goal) return { ok: false, reason: 'Görev henüz tamamlanmadı.' };
-  const r = def.reward as RewardSpec;
-  if (r.chest && !save.chests.some(s => !s)) return { ok: false, reason: 'Sandık yuvaların dolu. Önce bir sandık aç.' };
-  if (r.gold) addGold(save, r.gold);
-  if (r.gems) save.res.gems += r.gems;
-  if (r.chest) addChest(save, r.chest as ChestType, now, true);
+  const g = grantReward(save, def.reward, now, true);
+  if (!g.ok) return g;
   q.claimed = true;
   return { ok: true };
 }
@@ -201,23 +228,24 @@ export function applyBattleResult(save: SaveData, r: BattleResult, rng: Rng, now
   if (r.outcome === 'win') s.wins++; else if (r.outcome === 'lose') s.losses++; else s.draws++;
   s.cardsPlayed += r.stats.cardsPlayed; s.spellsCast += r.stats.spellsCast;
   s.damage += Math.round(r.stats.damage); s.towersDestroyed += r.stats.towersDestroyed;
-  questEvent(save, 'battle', 1);
-  if (r.outcome === 'win') questEvent(save, 'win', 1);
-  questEvent(save, 'cardPlayed', r.stats.cardsPlayed);
-  questEvent(save, 'spellCast', r.stats.spellsCast);
+  questEvent(save, 'battle', 1, now);
+  if (r.outcome === 'win') questEvent(save, 'win', 1, now);
+  questEvent(save, 'cardPlayed', r.stats.cardsPlayed, now);
+  questEvent(save, 'spellCast', r.stats.spellsCast, now);
+  questEvent(save, 'towers', r.stats.towersDestroyed, now);
 
   let chestChance = 0;
   if (r.mode === 'arena') {
     const t = B.rewards.arena[r.outcome];
     rw.gold = Math.round(t.gold * B.rewards.botGoldMult); rw.xp = t.xp; rw.trophies = t.trophies;
-    if (r.outcome === 'win') { s.arenaWins++; chestChance = B.rewards.arena.chestChance; }
+    if (r.outcome === 'win') { s.arenaWins++; chestChance = B.rewards.arena.chestChance; questEvent(save, 'arenaWin', 1, now); }
   } else {
     const st = Math.max(0, Math.min(3, r.stars));
     rw.gold = Math.round(r.loot ?? 0);
     rw.xp = B.rewards.raidXp[st];
     rw.trophies = B.raid.trophyStars[st];
-    if (st >= 1) s.raidWins++;
-    s.stars += st; questEvent(save, 'stars', st);
+    if (st >= 1) { s.raidWins++; questEvent(save, 'raidWin', 1, now); }
+    s.stars += st; questEvent(save, 'stars', st, now);
     if (st >= 2) chestChance = B.rewards.raidChestChance;
   }
 

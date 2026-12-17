@@ -2,6 +2,7 @@
 import type { SaveData } from '../types';
 import { addItem, ensureExt, itemCount, takeItems, type AnimalId, type AnimalProductId, type LivestockPen } from '../contract/v3';
 import { hasResearch, eventProgress } from '../progression';
+import { questEvent } from '../rules/progress';
 
 export interface AnimalDef { id: AnimalId; name: string; product: AnimalProductId; productName: string; icon: string; unlockLevel: number; penCost: number; animalCost: number; growMs: number; maxCount: number; }
 export const ANIMALS: readonly AnimalDef[] = [
@@ -65,6 +66,7 @@ export function collectPen(s: SaveData, id: AnimalId, now: number): { ok: boolea
   if (!addItem(s, def.product, amount)) return { ok: false, reason: 'Ambar dolu. Yer aç veya ambarı geliştir.' };
   pen.readyAt = 0; pen.pendingQty = 0;
   eventProgress(s, 'animalProducts', amount, now);
+  questEvent(s, 'animalProduct', amount, now);
   return { ok: true, amount };
 }
 export function availableAnimalProducts(s: SaveData): AnimalProductId[] {
