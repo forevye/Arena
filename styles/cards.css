@@ -1,0 +1,23 @@
+/* Kart bileşeni (src/ui/card.ts). Boyut: --cw ile ayarlanır. */
+.card { --cw: 92px; position: relative; flex: 0 0 auto; width: var(--cw); aspect-ratio: 4 / 5.3; font-size: calc(var(--cw) / 92 * 12px);
+  border: 3px solid var(--ink); border-radius: calc(var(--cw) * .14); overflow: hidden; cursor: pointer;
+  background: radial-gradient(circle at 50% 38%, var(--rar-l, #ddd) 0%, var(--rar, #aaa) 78%); box-shadow: 0 3px 0 var(--ink), inset 0 0 0 2px rgba(255,255,255,.35); transition: transform .12s; }
+.card:active { transform: scale(.96); }
+.card .art { position: absolute; left: 3%; right: 3%; top: 12%; bottom: 25%; display: flex; align-items: flex-end; justify-content: center; }
+.card .art img { max-width: 100%; max-height: 100%; object-fit: contain; filter: drop-shadow(0 3px 0 rgba(0,0,0,.18)); pointer-events: none; }
+.card .cost { position: absolute; top: 4px; left: 4px; width: 27%; aspect-ratio: .85; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 1.45em; z-index: 2;
+  background: radial-gradient(circle at 35% 30%, #ff9bd2, #d8318c 70%); border: 2.5px solid var(--ink); border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; text-shadow: 0 2px 0 var(--ink); }
+.card .nameband { position: absolute; left: 0; right: 0; bottom: 0; height: 24%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: linear-gradient(var(--rar-d, #555), #2a1f25); border-top: 2.5px solid var(--ink); color: #fff; font-weight: 800; font-size: 1.15em; line-height: 1; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
+.card .lvl { position: absolute; top: 4px; right: 4px; padding: 1px 6px; border-radius: 8px; background: var(--ink); color: #fff; font-weight: 800; font-size: .95em; z-index: 2; }
+.card .copies { position: absolute; left: 6%; right: 6%; bottom: 26%; height: 1.5em; z-index: 2; }
+.card .copies .bar { height: 100%; border-width: 2px; border-radius: 8px; }
+.card .copies .bar > span { font-size: .95em; }
+.card.locked { filter: grayscale(1) brightness(.62); }
+.card.sel { outline: 4px solid var(--yellow); outline-offset: 1px; transform: translateY(-3px); }
+.card.dim { opacity: .45; }
+.card.spell .nameband { background: linear-gradient(#4a2d78, #261a3d); }
+.card .tag { position: absolute; left: 4px; bottom: 26%; z-index: 3; }
+.card-mini { --cw: 54px; }
+.card-mini .nameband, .card-mini .lvl { display: none; }
+.card-mini .art { bottom: 6%; top: 18%; }
+.card-mini .cost { font-size: 1.1em; }

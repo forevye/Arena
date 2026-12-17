@@ -1,0 +1,82 @@
+/* DÜNYA HARİTASI (Hesap 06) — tüm sınıflar `wd-` ön ekli. main.css'e `@import './world.css';` eklenmeli (Hesap 10). */
+.wd-root { position: absolute; inset: 0; overflow: hidden; background: var(--wd-bg, #1B1626); user-select: none; -webkit-user-select: none; }
+.wd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+.wd-canvas.wd-grab { cursor: grabbing; }
+.wd-top { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; justify-content: center; pointer-events: none; }
+.wd-prot { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 4px 14px; border-radius: 18px;
+  background: linear-gradient(var(--wd-panel-1, #2A2230), var(--wd-panel-2, #3A2F3E)); border: 2px solid var(--wd-bronze, #B88A1E);
+  color: var(--wd-cream, #FFF3D6); font: 800 .95rem/1 var(--font); box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+.wd-prot.on { border-color: var(--wd-moon, #7FB6E8); }
+.wd-prot.on .icon { color: var(--wd-moon, #7FB6E8); }
+.wd-prot.off { opacity: .8; }
+.wd-zoom { position: absolute; right: 8px; top: 56px; display: flex; flex-direction: column; gap: 8px; }
+.wd-zbtn { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 1.5rem; }
+.wd-prep { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center;
+  background: rgba(27,22,38,.82); color: var(--wd-cream, #FFF3D6); font: 700 .95rem/1.3 var(--font); }
+.wd-prep b { font-size: 1.25rem; }
+.wd-prep.hidden { display: none; }
+.wd-card-host { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; justify-content: center; pointer-events: none; }
+.wd-card { pointer-events: auto; width: 100%; max-width: 420px; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 16px;
+  background: linear-gradient(var(--wd-panel-1, #2A2230), var(--wd-panel-2, #3A2F3E)); border: 2px solid var(--wd-bronze, #B88A1E);
+  box-shadow: inset 0 2px 8px rgba(0,0,0,.45), 0 4px 0 rgba(0,0,0,.45); color: var(--wd-cream, #FFF3D6); }
+.wd-card.wd-in { animation: wd-up .2s ease-out; }
+@keyframes wd-up { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.wd-reduced .wd-card.wd-in { animation: none; }
+.wd-card-head { display: flex; align-items: center; gap: 10px; }
+.wd-av { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 12px; border: 2px solid var(--wd-bronze, #B88A1E); background: #1B1626; object-fit: cover; }
+.wd-av-ph { display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.wd-card-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.wd-name { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wd-stat { display: inline-flex; align-items: center; gap: 3px; font: 800 .85rem/1 var(--font); color: var(--wd-gold, #F3C34E); }
+.wd-me-tag { padding: 1px 6px; border-radius: 6px; border: 2px solid var(--ink); background: var(--wd-gold, #F3C34E); color: #2A1B24; font: 800 .65rem/1.2 var(--font); letter-spacing: .05em; }
+.wd-card .bot-tag { background: var(--wd-danger, #D8433B); }
+.wd-x { flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px; padding: 0; }
+.wd-note { min-height: 0; margin-top: 6px; font: 700 .85rem/1.25 var(--font); color: #d9cbb0; }
+.wd-note:empty { display: none; }
+.wd-note-bad { color: #ffb4ac; }
+.wd-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.wd-act { flex: 1 1 120px; min-height: 44px; }
+.wd-attack { flex-grow: 1.4; }
+.wd-inspect { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wd-row { display: flex; justify-content: space-between; gap: 12px; font-size: 1rem; }
+.wd-row-k { font-weight: 700; opacity: .8; }
+.wd-hint { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: .85rem; opacity: .85; }
+@media (max-width: 340px) { .wd-prot { font-size: .85rem; padding: 4px 10px; } .wd-act { flex-basis: 100%; } }
+
+.wd-development-list { max-height: min(66vh, 620px); overflow-y: auto; }
+.wd-dev-option { display: flex; flex-direction: column; gap: 5px; padding: 7px; border: 1px solid rgba(214,180,122,.25); border-radius: 12px; background: rgba(0,0,0,.18); }
+.wd-dev-option .wd-hint { text-align: left; }
+.wd-dev-option .btn { min-height: 44px; }
+.wd-dev-sheet .panel { max-height: 88vh; overflow: auto; }
+
+/* ───────────── ARSA PANELİ (Üs ekranı ve Dünya haritasında ORTAK) ─────────────
+   İçerik `plot-model.ts`, kart `plot-panel.ts`. Bir panelde: bir başlık, bir açıklama, en çok iki eylem. Dokunma hedefleri ≥ 44px. */
+.plot-card { pointer-events: auto; width: 100%; max-width: 420px; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px;
+  border-radius: 16px; background: linear-gradient(var(--wd-panel-1, #46352f), var(--wd-panel-2, #241e25)); border: 2px solid var(--wd-bronze, #B88A1E);
+  box-shadow: inset 0 2px 8px rgba(0,0,0,.45), 0 4px 0 rgba(0,0,0,.45); color: var(--wd-cream, #FFF3D6); }
+.plot-card-in { animation: wd-up .2s ease-out; }
+.plot-card-head { display: flex; align-items: center; gap: 10px; }
+.plot-card-av { flex: 0 0 auto; width: 44px; height: 44px; box-sizing: border-box; border-radius: 12px; border: 2px solid var(--wd-bronze, #B88A1E); background: #1B1626; object-fit: cover;
+  display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
+.plot-card-av .icon { width: 26px; height: 26px; }
+.plot-card-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.plot-card-title { font-size: 1.08rem; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plot-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.plot-tag { font: 800 .8rem/1 var(--font); color: var(--wd-gold, #F3C34E); }
+.plot-tag-me { padding: 1px 6px; border-radius: 6px; border: 2px solid var(--ink); background: var(--wd-gold, #F3C34E); color: #2A1B24; font-size: .65rem; letter-spacing: .05em; }
+.plot-card .bot-tag { background: var(--wd-danger, #D8433B); }
+.plot-card-x { flex: 0 0 auto; width: 44px; height: 44px; min-height: 44px; padding: 0; }
+.plot-card-description { margin: 0; font: 700 .9rem/1.3 var(--font); color: #e6dac2; }
+.plot-card-price { display: flex; align-items: center; gap: 6px; font: 800 1.1rem/1 var(--font); color: var(--wd-gold, #F3C34E); }
+.plot-card-price .icon { width: 22px; height: 22px; }
+.plot-card-price span { color: #d9cbb0; font-size: .85rem; font-weight: 700; }
+.plot-card-price.poor b { color: #ffb4ac; }
+.plot-card-note { font: 800 .85rem/1.25 var(--font); color: #d9cbb0; }
+.plot-card-note.bad { color: #ffb4ac; }
+.plot-card-note.hidden { display: none; }
+.plot-card-actions { display: flex; gap: 8px; margin-top: 2px; }
+.plot-act { flex: 1 1 0; min-width: 0; min-height: 48px; }
+.plot-card-actions.one .plot-act { flex-basis: 100%; }
+@media (max-width: 340px) { .plot-card-actions { flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) { .plot-card-in { animation: none; } }
