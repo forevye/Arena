@@ -2,6 +2,7 @@
 // Kural dosyaları değil, yalnızca görünüm: kayda hiçbir şey yazmaz.
 import { mulberry32, type Rng } from '../../../shared/rng';
 import { farmBounds, footprint } from '../../../shared/rules/farm';
+import { FIELD_ZONE } from '../../../shared/rules/field-zone';
 import type { BuildingInst } from '../../../shared/types';
 import type { IsoCamera, Pt } from '../../iso/camera';
 import {
@@ -53,12 +54,14 @@ export const fireflyPos = (f: Firefly, t: number): { x: number; y: number; z: nu
 /** Boyama sırası anahtarı (yapılarla aynı eksende: `depthKey`). Uçan kargalar her şeyin üstünde çizilir. */
 export const creatureDepth = (cam: IsoCamera, c: Creature): number => cam.depth(c.x, c.y) + (c.kind === 'crow' && c.mode === 'fly' ? 1000 : 0);
 
-export interface LifeInit { seed: number; scaleOf?: (art: string) => number }
+export interface LifeInit { seed: number; scaleOf?: (art: string) => number; /** Birliğin kart seviyesi (görsel evrim); verilmezse 1. */ levelOf?: (art: string) => number }
 
 export class Life {
   private rng: Rng;
   private nextUid = 1;
   private scaleOf: (art: string) => number;
+  /** Üstteki birlik çizimlerinin görsel evrim kademesi (kart seviyesi). */
+  levelOf: (art: string) => number;
   grid: WalkGrid = buildWalkGrid([]);
   private worldSig = '';
   private buildings: readonly BuildingInst[] = [];
@@ -75,7 +78,7 @@ export class Life {
   private armySig = '';
   quality: LifeQuality | null = null;
 
-  constructor(init: LifeInit) { this.rng = mulberry32(init.seed >>> 0); this.scaleOf = init.scaleOf ?? (() => 1); }
+  constructor(init: LifeInit) { this.rng = mulberry32(init.seed >>> 0); this.scaleOf = init.scaleOf ?? (() => 1); this.levelOf = init.levelOf ?? (() => 1); }
 
   /* ───── girdiler (her kare çağrılabilir; değişmediyse ucuz) ───── */
 
@@ -85,7 +88,7 @@ export class Life {
     const sig = walkSignature(buildings, bounds);
     if (sig === this.worldSig) return;
     this.worldSig = sig;
-    this.grid = buildWalkGrid(buildings, bounds);
+    this.grid = buildWalkGrid(buildings, bounds, [FIELD_ZONE]);   // açık tarla alanına asker/işçi girmez
     this.pickAnchors();
     for (const c of this.creatures) {
       if (c.kind === 'crow') { if (c.mode === 'perch' && !this.perchValid(c)) this.flyAway(c); continue; }

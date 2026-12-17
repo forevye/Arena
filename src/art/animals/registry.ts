@@ -1,5 +1,6 @@
 // Birim kayıt defteri: 10 kanonik birlik + eski kimlikler için GEÇİCİ uyumluluk katmanı.
 import type { UnitDef } from './rig';
+import { evolveUnit } from './evolution';
 import { dreadguard } from './dreadguard';
 import { veilarcher } from './veilarcher';
 import { sigil_mage } from './sigil_mage';
@@ -27,10 +28,14 @@ export const LEGACY_ART_ALIAS: Readonly<Record<string, TroopArtId>> = {
 };
 
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
-/** Kimlikten çizim tanımı. Bilinmeyen kimlik → Kara Muhafız (asla hayvan/boş çizim yok). */
-export function resolveUnit(id: string): UnitDef {
+/**
+ * Kimlikten çizim tanımı. Bilinmeyen kimlik → Kara Muhafız (asla hayvan/boş çizim yok).
+ * `level` (kart seviyesi, 1–8) görsel evrim kademesini seçer; verilmezse / geçersizse 1 = taban çizim (eski çağrılar değişmez).
+ */
+export function resolveUnit(id: string, level?: number): UnitDef {
   const k = (has(LEGACY_ART_ALIAS, id) ? LEGACY_ART_ALIAS[id] : id) as TroopArtId;
-  return UNITS[k] ?? UNITS.dreadguard!;
+  const base = UNITS[k] ?? UNITS.dreadguard!;
+  return level === undefined ? base : evolveUnit(base, level);
 }
 /** Kimlik bilinen (kanonik ya da eski takma ad) bir birlik mi? */
 export const isKnownTroopArt = (id: string): boolean => has(LEGACY_ART_ALIAS, id) || (TROOP_ART_IDS as readonly string[]).includes(id);

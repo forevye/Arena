@@ -1,4 +1,4 @@
-// Uygulama kabuğu: üst bar, 5 sekme, ekran bağlama, pencere/alt sayfa/bildirim katmanları, tam ekran katmanı.
+// Uygulama kabuğu: üst bar, 5 ana gezinme öğesi (Üs · Birlikler · Savaş · Klan · Mağaza), ekran bağlama, pencere/alt sayfa/bildirim katmanları, tam ekran katmanı.
 import { h, clear, type Child } from '../ui/dom';
 import { btn, chip, icon, bar, setBar, type BtnKind, type IconName } from '../ui/widgets';
 import { avatarUrl } from '../art';
@@ -13,14 +13,22 @@ export type TabId = 'farm' | 'battle' | 'cards' | 'clan' | 'profile' | 'world';
 export type Unmount = () => void;
 export type ScreenMount = (root: HTMLElement) => Unmount | void;
 
-const TABS: { id: TabId; label: string; icon: IconName }[] = [
-  { id: 'farm', label: 'Üs', icon: 'tab-farm' },
-  { id: 'battle', label: 'Arena', icon: 'tab-battle' },
-  { id: 'world', label: 'Harita', icon: 'tab-battle' },
-  { id: 'cards', label: 'Kartlar', icon: 'tab-cards' },
-  { id: 'clan', label: 'Görevler', icon: 'tab-clan' },
-  { id: 'profile', label: 'Profil', icon: 'tab-profile' },
+/**
+ * Alt gezinme: en çok 5 ana öğe. İkincil ekranlar bunların içine alınmıştır:
+ *  - Harita ('world') Savaş'ın parçasıdır (Savaş ekranındaki kısayoldan açılır, Savaş sekmesi vurgulu kalır).
+ *  - Profil ('profile') üstteki oyuncu rozetine dokunarak açılır.
+ *  - Mağaza bir ekran değil bir eylemdir: Üs'te mağaza penceresini açar (`farmShop`).
+ */
+type NavItem = { kind: 'tab'; id: TabId; label: string; icon: IconName } | { kind: 'action'; opener: string; label: string; icon: IconName };
+const NAV: NavItem[] = [
+  { kind: 'tab', id: 'farm', label: 'Üs', icon: 'tab-farm' },
+  { kind: 'tab', id: 'cards', label: 'Birlikler', icon: 'tab-cards' },
+  { kind: 'tab', id: 'battle', label: 'Savaş', icon: 'tab-battle' },
+  { kind: 'tab', id: 'clan', label: 'Klan', icon: 'tab-clan' },
+  { kind: 'action', opener: 'farmShop', label: 'Mağaza', icon: 'shop' },
 ];
+/** Hangi gezinme öğesinin vurgulanacağı: Harita Savaş'a, Profil hiçbirine bağlıdır. */
+export const navTabOf = (tab: TabId): TabId | null => (tab === 'world' ? 'battle' : tab === 'profile' ? null : tab);
 
 const screens = new Map<TabId, ScreenMount>();
 const openers = new Map<string, (arg?: any) => unknown>();
@@ -28,6 +36,8 @@ let current: TabId | null = null;
 let unmount: Unmount | null = null;
 let els!: { phone: HTMLElement; top: HTMLElement; stage: HTMLElement; tabs: HTMLElement; full: HTMLElement; over: HTMLElement; toasts: HTMLElement };
 let tabBtns = new Map<TabId, HTMLElement>();
+/** Ekranın istediği üst/alt çubuk durumu; tam ekran katmanı kapanınca bu duruma dönülür. */
+let chromePref = { top: true, tabs: true };
 let top!: { avatar: HTMLImageElement; lvl: HTMLElement; name: HTMLElement; xp: HTMLElement; gold: ReturnType<typeof chip>; gems: ReturnType<typeof chip> };
 const overlayStack: { close: () => void; closable: boolean }[] = [];
 
@@ -78,17 +88,21 @@ export const shell = {
     unmount?.(); unmount = null;
     clear(els.stage);
     current = tab;
+    chromePref = { top: true, tabs: true };      // her ekran varsayılan çubuklarla başlar; gerekirse kendisi gizler
+    applyChrome();
     const root = h('div', { class: 'screen', dataset: { screen: tab } });
     els.stage.appendChild(root);
     const m = screens.get(tab);
     if (m) { try { unmount = m(root) ?? null; } catch (e) { console.error(e); root.appendChild(h('div', { class: 'center', style: 'padding:30px;color:#fff' }, 'Bu ekran yüklenemedi.')); } }
-    for (const [id, b] of tabBtns) b.classList.toggle('on', id === tab);
+    const lit = navTabOf(tab);
+    for (const [id, b] of tabBtns) b.classList.toggle('on', id === lit);
     refreshBadges();
   },
 
   setChrome(v: { top?: boolean; tabs?: boolean }): void {
-    if (v.top != null) els.top.classList.toggle('hidden', !v.top);
-    if (v.tabs != null) els.tabs.classList.toggle('hidden', !v.tabs);
+    if (v.top != null) chromePref.top = v.top;
+    if (v.tabs != null) chromePref.tabs = v.tabs;
+    applyChrome();
   },
 
   toast(text: string, kind: 'info' | 'ok' | 'warn' | 'err' = 'info', ms = 2200): void {
@@ -151,8 +165,8 @@ export const shell = {
   /** Tam ekran katmanı (savaş, sonuç): üst bar ve sekmeler gizlenir. */
   fullscreen(content: HTMLElement): { close(): void } {
     els.full.appendChild(content);
-    shell.setChrome({ top: false, tabs: false });
-    return { close: () => { content.remove(); if (!els.full.children.length) shell.setChrome({ top: true, tabs: true }); } };
+    applyChrome();
+    return { close: () => { content.remove(); applyChrome(); } };
   },
 
   closeTopOverlay(): boolean {
@@ -163,6 +177,13 @@ export const shell = {
   refreshTop,
   refreshBadges,
 };
+
+/** Çubuklar: tam ekran katmanı doluyken ikisi de gizli; aksi hâlde ekranın tercihi geçerli. */
+function applyChrome(): void {
+  const covered = els.full.children.length > 0;
+  els.top.classList.toggle('hidden', covered || !chromePref.top);
+  els.tabs.classList.toggle('hidden', covered || !chromePref.tabs);
+}
 
 function refreshTop(): void {
   const s = getSave();
@@ -207,12 +228,20 @@ export function initShell(root: HTMLElement): void {
   const stage = h('main', { class: 'stage', id: 'stage' });
   const tabs = h('nav', { class: 'tabbar', id: 'tabbar' });
   tabBtns = new Map();
-  for (const t of TABS) {
+  for (const t of NAV) {
     const b = h('button', { class: 'tab', type: 'button', 'aria-label': t.label }, icon(t.icon), h('span', null, t.label));
-    b.addEventListener('click', () => { sfx('tap'); haptic(8); shell.goto(t.id); });
-    // Harita ekranı (Hesap 06) gelene kadar boş sekme gösterilmez.
-    if (t.id === 'world' && !screens.has('world')) b.classList.add('hidden');
-    tabBtns.set(t.id, b); tabs.appendChild(b);
+    if (t.kind === 'tab') {
+      b.addEventListener('click', () => {
+        sfx('tap'); haptic(8);
+        // Üs'teyken "Üs"e tekrar dokunmak kamerayı üsse döndürür.
+        if (t.id === 'farm' && current === 'farm') { if (shell.hasOpener('farmHome')) shell.open('farmHome'); return; }
+        shell.goto(t.id);
+      });
+      tabBtns.set(t.id, b);
+    } else {
+      b.addEventListener('click', () => { sfx('tap'); haptic(8); shell.open(t.opener); });
+    }
+    tabs.appendChild(b);
   }
   const phone = h('div', { class: 'phone', id: 'phone' }, topbar, stage, tabs, g('layer', 'layer-fullscreen'), g('layer', 'layer-overlay'), g('toasts', 'toasts'));
   root.append(h('div', { class: 'app' }, phone), h('div', { class: 'rotate-hint' }, h('div', { style: 'font-size:3rem' }, '📱'), 'Telefonu dikey tut'));

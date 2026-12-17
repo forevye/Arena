@@ -6,13 +6,13 @@ export const LIFE = {
   /** Hiçbir canlı iki karenin içine girmeden önce bu kadar uzakta durmaya çalışır. */
   separation: 0.5,
   troop: {
-    speed: 1.0, idleMin: 1.4, idleMax: 4.2, wanderRadius: 4.5,
+    speed: 0.62, idleMin: 1.6, idleMax: 4.6, wanderRadius: 4.5,
     walkChance: 0.55, drillChance: 0.3,           // kalan olasılık: yerinde bekle
     swingsMin: 2, swingsMax: 3, swingSec: 0.8, drillPause: 0.35,
     height: 1.25,                                  // dünya birimi (animalScale ile çarpılır)
   },
   worker: {
-    speed: 1.35, hammerSec: 0.9, hitAt: 0.55, height: 1.0, idleMin: 2.5, idleMax: 6, wanderRadius: 2, homeRadius: 2.5,
+    speed: 0.9, hammerSec: 0.9, hitAt: 0.55, height: 1.0, idleMin: 2.5, idleMax: 6, wanderRadius: 2, homeRadius: 2.5,
   },
   crow: {
     speed: 3.2, perchMin: 4, perchMax: 10, scareRadius: 1.3, arc: 1.5, height: 0.42, roofChance: 0.4, minFlySec: 0.7,

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Birlik çizim laboratuvarı</title>
+<style>body{margin:0;background:#241c36;color:#eee;font:14px/1.4 system-ui,sans-serif;padding:8px}</style>
+</head>
+<body>
+<!-- Geliştirme aracı: `npm run dev` ile açıp /src/art/animals/_lab.html?mode=evo adresine git. Üretim paketine girmez.
+     Modlar ve parametreler için _lab.ts başlığına bak (mode=evo, evosize, bounds; u=birim; lv=1-8, "4-6" veya "1,4,8"; dpr=2). -->
+<script type="module">import { mountLab } from './_lab.ts'; mountLab(document.body, location.search);</script>
+</body>
+</html>

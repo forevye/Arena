@@ -8,6 +8,7 @@ import { type BCtx, blk, clamp01, pad } from './world/kit';
 import { drawBarracks, drawCamp, drawClanhouse, drawKeep, Z0 } from './world/structures-core';
 import { drawLab, drawMine, drawVault } from './world/structures-eco';
 import { drawBoard, drawFence, drawTower } from './world/structures-def';
+import { drawArcher, drawMortar, drawShrine } from './world/structures-arms';
 import { anatomyOf, drawConstruction, drawDamage, drawRuin, hitOver, hitUnder } from './world/states';
 import { heightOf } from './world/heights';
 import type { BuildingDrawOpts } from './world/types';
@@ -21,7 +22,7 @@ type Builder = (b: BCtx) => void;
 /** Sayısal seçenekleri sonlu değere indirger (NaN/Infinity tuvale sızmasın). */
 const fin = (v: number | undefined, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const fallback: Builder = b => { pad(b, b.x, b.y, b.w, b.d); blk(b, b.x + 0.35, b.y + 0.35, b.w - 0.7, b.d - 0.7, 0.9, b.th.stone, { z: Z0 }); };
-const BUILDERS: Partial<Record<BuildingKind, Builder>> = { barn: drawKeep, shelter: drawBarracks, camp: drawCamp, clanhouse: drawClanhouse, goldfield: drawMine, storage: drawVault, lab: drawLab, tower: drawTower, fence: drawFence, board: drawBoard };
+const BUILDERS: Partial<Record<BuildingKind, Builder>> = { barn: drawKeep, shelter: drawBarracks, camp: drawCamp, clanhouse: drawClanhouse, goldfield: drawMine, storage: drawVault, lab: drawLab, tower: drawTower, archer: drawArcher, mortar: drawMortar, shrine: drawShrine, fence: drawFence, board: drawBoard };
 
 
 /** Tek ışık yönü: sol-üst. Gölge sağ-alta (ekranda) uzar; dünya ekseninde +x yönüne kayar. */

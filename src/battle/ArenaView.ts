@@ -207,7 +207,7 @@ export class ArenaView {
       if (!hc) return;
       if (this.cardKeys[i] !== hc.card) {
         this.cardKeys[i] = hc.card;
-        replace(slot, cardEl(hc.card, { mini: true }), h('i', { class: 'bv-charge' }), h('span', { class: 'bv-left' }), h('span', { class: 'bv-done' }, 'BİTTİ'));
+        replace(slot, cardEl(hc.card, { mini: true, artLevel: this.setup.player.levels[hc.card] }), h('i', { class: 'bv-charge' }), h('span', { class: 'bv-left' }), h('span', { class: 'bv-done' }, 'BİTTİ'));
       }
       const spell = hc.kind === 'spell';
       const done = !spell && hc.left <= 0;
@@ -224,7 +224,7 @@ export class ArenaView {
     const next = s.next;
     if (next !== this.nextKey) {
       this.nextKey = next;
-      replace(this.nextEl, h('img', { src: getCardArtUrl(next), alt: CARD_MAP[next]?.name ?? '', draggable: 'false' }));
+      replace(this.nextEl, h('img', { src: getCardArtUrl(next, this.setup.player.levels[next]), alt: CARD_MAP[next]?.name ?? '', draggable: 'false' }));
     }
 
     const left = Object.values(s.reserveLeft).reduce((a, n) => a + n, 0);
@@ -292,7 +292,7 @@ export class ArenaView {
     const dead = u.state === 'dead';
     drawAnimalSprite(this.ctx, u.card, {
       x: q.x, y: feet, h: size, facing: u.facing, anim: ANIM[u.state], t: u.animT, atk: u.atk, team: u.team,
-      flash: u.hitFlash, alpha: dead ? Math.max(0, 1 - u.deadT) : 1, die: dead ? u.deadT : 0,
+      flash: u.hitFlash, alpha: dead ? Math.max(0, 1 - u.deadT) : 1, die: dead ? u.deadT : 0, visualLevel: u.level,
     });
     if (!dead) drawStatus(this.ctx, u, q.x, feet, size, this.t);
   }
@@ -339,7 +339,7 @@ export class ArenaView {
     } else {
       const size = this.spriteH(def.id, def.radius);
       groundCircle(ctx, cam, a.x, a.y, def.radius * 1.7, check.ok ? 'rgba(96,255,150,.35)' : 'rgba(255,80,60,.35)', check.ok ? '#caffda' : '#ffa092', 2);
-      drawAnimalSprite(ctx, def.id, { x: q.x, y: q.y, h: size, anim: 'idle', t: this.t, team: 0, alpha: 0.62 });
+      drawAnimalSprite(ctx, def.id, { x: q.x, y: q.y, h: size, anim: 'idle', t: this.t, team: 0, alpha: 0.62, visualLevel: this.setup.player.levels[def.id] });
       top = q.y - size - 12;
     }
     if (!check.ok) drawLabel(ctx, q.x, top, check.reason, this.size.w);

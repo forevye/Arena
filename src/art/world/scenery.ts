@@ -9,6 +9,7 @@ import {
   type Gfx, type V3, LW, alpha, blk, crystal, cyl, darken, disc, embers, faceArch, faceLines, flame, glow, lighten, lines3, mix, orb, seedOf, skull3, slab,
 } from './kit';
 import { worldTheme, INK_G } from './theme';
+import { TREE_KINDS, drawLivingTree } from './trees';
 import type { FarmSeason, WorldStyle } from '../../../shared/contract/v3';
 import type { SceneryItem, SceneryKind } from './types';
 
@@ -69,6 +70,8 @@ export function drawScenery(ctx: CanvasRenderingContext2D, cam: IsoCamera, item:
   const g: Gfx = { ctx, cam, th, t }, lw = LW(g, 0.85), k = cam.scale, seed = seedOf(x, y, v);
   const bw = Math.max(1.6, k * 0.045 * s);
   const sh = (rx: number, ry: number, a?: number): void => shadow(ctx, cam, x, y, rx * s, ry * s, a);
+  // Yaşayan Dünya ağaçları: tek parça, önbellekli sprite (Gotik dünya aşağıdaki özgün çizimleri kullanır)
+  if (living && TREE_KINDS.has(item.kind) && drawLivingTree(ctx, cam, item.kind, x, y, s, v, season, t)) return;
   switch (item.kind) {
     case 'cherry_tree': case 'apple_tree': case 'peach_tree': case 'pear_tree': case 'orange_tree': case 'plum_tree': case 'oak_tree': case 'willow_tree': {
       sh(0.62, 0.58);

@@ -2,8 +2,11 @@
 // Kurallar (shared/rules) saf fonksiyonlardır ve doğrudan `SaveData` üzerinde çalışır — sunucuya taşınabilir.
 import type { SaveData } from '../../shared/types';
 import { LEGACY_KEY, SAVE_KEY, BACKUP_KEY, CONTENT_REV, inspectSave, newSave, normalizeSave } from '../../shared/save';
-import { dayKey, ensureQuests, tickBuildings } from '../../shared/rules';
+import { dayKey, ensureQuests, tickBuildings, tickTraining } from '../../shared/rules';
+import { liveClock } from '../../shared/liveops/feed';
+import { markAnnounced, newUnlocks } from '../../shared/liveops/roadmap';
 import { hashStr, mulberry32, type Rng } from '../../shared/rng';
+import { clockNow, initClock, pulseClock, resumeClock } from './clock';
 
 let save: SaveData = newSave(Date.now());
 let storageOk = true;
@@ -16,8 +19,9 @@ export const getRev = (): number => rev;
 const listeners = new Set<() => void>();
 const bus = new Map<string, Set<(arg: unknown) => void>>();
 
-/** Oyun saati (ms). Sadece hata ayıklamada (`?debug=1`) kaydırılabilir. */
-export const now = (): number => Date.now() + timeOffset;
+/** Oyun saati (ms): güvenilir saat (`shared/rules/clock.ts`) — cihaz saati geri alınsa ya da ileri sıçratılsa da bedava süre kazandırmaz.
+ *  Sadece hata ayıklamada (`?debug=1`) kaydırılabilir. */
+export const now = (): number => clockNow() + timeOffset;
 export const getSave = (): SaveData => save;
 export const isStorageOk = (): boolean => storageOk;
 
@@ -27,8 +31,9 @@ export const rng: Rng = mulberry32((Date.now() ^ hashStr(navigator.userAgent || 
 function readStorage(key: string): string | null {
   try { return localStorage.getItem(key); } catch { storageOk = false; return null; }
 }
-function writeStorage(key: string, value: string): void {
-  try { localStorage.setItem(key, value); } catch { storageOk = false; }
+/** Yazım başarısı son yazıma göre bildirilir: depolama sonradan düzelirse uyarı da kalkar. */
+function writeStorage(key: string, value: string): boolean {
+  try { localStorage.setItem(key, value); storageOk = true; return true; } catch { storageOk = false; return false; }
 }
 
 export type SaveBlock = 'future' | 'corrupt' | 'backup-failed' | 'unreadable';
@@ -65,6 +70,7 @@ function load(t: number): SaveData | null {
 }
 
 export function init(): { isNew: boolean; blocked: SaveBlock | null } {
+  initClock();
   const t = now();
   blocked = null;
   const loaded = load(t);
@@ -74,7 +80,8 @@ export function init(): { isNew: boolean; blocked: SaveBlock | null } {
   tick();
   persistNow();
   window.addEventListener('pagehide', persistNow);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); });
+  window.addEventListener('pageshow', e => { if ((e as { persisted?: boolean }).persisted) { resumeClock(); tick(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) persistNow(); else { resumeClock(); tick(); } });
   return { isNew, blocked };
 }
 
@@ -91,11 +98,15 @@ function schedulePersist(): void {
   if (saveTimer) return;
   saveTimer = window.setTimeout(() => { saveTimer = 0; persistNow(); }, 400);
 }
-export function persistNow(): void {
-  if (blocked) return;
+/**
+ * Kaydı hemen yazar. Dönüş: yazım başarılıysa true (kayıt korumadaysa yazılacak bir şey yoktur → true).
+ * Arayüz, para/arazi gibi önemli işlemlerden sonra false dönerse oyuncuyu açıkça uyarmalıdır.
+ */
+export function persistNow(): boolean {
+  if (blocked) return true;
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
   save.lastSeen = now();
-  writeStorage(SAVE_KEY, JSON.stringify(save));
+  return writeStorage(SAVE_KEY, JSON.stringify(save));
 }
 
 function notify(): void {
@@ -128,11 +139,18 @@ export function emit(event: string, arg?: unknown): void {
 
 /** Saniyede bir çağrılır: biten inşaatları işler, günlük görevleri yeniler. */
 export function tick(): void {
+  pulseClock();
   const t = now();
   let changed = false;
   const done = tickBuildings(save, t);
   if (done.length) { changed = true; emit('buildingDone', done); }
-  if (save.quests.day !== dayKey(t)) { ensureQuests(save, t, rng); changed = true; emit('questReset'); }
+  const trained = tickTraining(save, t);
+  if (trained.length) { changed = true; emit('trainingDone', trained); }
+  // Görev/etkinlik zamanı geri alınamaz saatle ilerler; günlük/haftalık yenilemeler saat geri sarılarak tekrarlanamaz.
+  const lt = liveClock(save, t);
+  if (save.quests.day !== dayKey(lt)) { ensureQuests(save, lt, rng); changed = true; emit('questReset'); }
+  const fresh = newUnlocks(save);
+  if (fresh.length) { markAnnounced(save, fresh); changed = true; emit('unlock', fresh); }
   if (changed) { rev++; schedulePersist(); notify(); }
 }
 

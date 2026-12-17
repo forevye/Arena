@@ -13,9 +13,11 @@ import { chestReady, dailyStatus, freeChestReady, xpForNext } from '../../../sha
 /** `cx, cy`: ekranın ortasında görünen DÜNYA noktası. `scale`: piksel / ızgara karesi. */
 export interface View { scale: number; cx: number; cy: number }
 
-export const ZOOM_MIN = 0.85;     // sığdırma ölçeğinin katı: tüm yapı alanı ekrana sığar
+export const ZOOM_MIN = 0.26;     // sığdırma ölçeğinin katı: ≈ 3,5 parsel genişliği görünür (çevre araziler ve birkaç halka)
 export const ZOOM_DEFAULT = 1.4; // açılış yakınlığı: yapılar ayrıntı görünecek kadar büyük, kaydırarak gezilir
 export const ZOOM_MAX = 3.2;
+/** Kameranın gidebileceği en uzak dünya koordinatı (hücre): 1 milyon parsel × 16 hücre. Sonsuz hissi verir, sayılar güvenli kalır. */
+export const VIEW_LIMIT = 16_000_000;
 /** Yapı alanını (artı kenar payı) ekran genişliğine sığdıran ölçek. */
 export function fitScale(cam: IsoCamera, viewW: number, bounds: FarmBounds = farmBounds()): number {
   const unit = Math.abs(cam.cosYaw) + Math.abs(cam.sinYaw);   // 1 karenin ekranda kapladığı genişlik / scale
@@ -34,11 +36,15 @@ export function applyView(cam: IsoCamera, v: View, w: number, h: number): void {
   cam.ox = w / 2 - p.x; cam.oy = h / 2 - p.y;
 }
 
+/**
+ * Ölçeği sınırlar; kaydırma ARTIK adayla sınırlı değildir (dört yöne de sonsuza yakın gidilir, "son duvar" yok).
+ * `bounds` yalnızca yakınlaştırma aralığının ölçüsünü (ana adaya göre sığdırma ölçeği) belirler.
+ */
 export function clampView(v: View, cam: IsoCamera, viewW: number, bounds: FarmBounds = farmBounds()): View {
   const fit = fitScale(cam, viewW, bounds);
-  const scale = Math.min(fit * ZOOM_MAX, Math.max(fit * ZOOM_MIN, v.scale));
-  const lo = bounds.min - 1.5, hi = bounds.max + 1.5;
-  return { scale, cx: Math.min(hi, Math.max(lo, v.cx)), cy: Math.min(hi, Math.max(lo, v.cy)) };
+  const scale = Math.min(fit * ZOOM_MAX, Math.max(fit * ZOOM_MIN, Number.isFinite(v.scale) ? v.scale : fit * ZOOM_DEFAULT));
+  const lim = (n: number): number => Number.isFinite(n) ? Math.min(VIEW_LIMIT, Math.max(-VIEW_LIMIT, n)) : 8;
+  return { scale, cx: lim(v.cx), cy: lim(v.cy) };
 }
 
 /** Ekranda (dx, dy) piksel sürüklemenin karşılığı olan yeni görünüm. */
@@ -112,10 +118,15 @@ export function pickBuilding(cam: IsoCamera, buildings: readonly BuildingInst[],
 /** Ekran noktasının zemindeki kare koordinatı (tam sayıya yuvarlanmamış). */
 export const groundPoint = (cam: IsoCamera, sx: number, sy: number): Pt => cam.unproject(sx, sy, 0);
 
-/** Yerleştirme: zemin noktası → yapının sol-üst karesi. Yapı alanı içine kıstırılır. */
+/**
+ * Yerleştirme: zemin noktası → yapının sol-üst karesi (ızgaraya oturur).
+ * Satın alınmış arazi yoksa yapı alanına kıstırılır (eski davranış); arazi varsa kıstırma YOKTUR: yer geçerli değilse
+ * önizleme kırmızı görünür ve onaylanamaz (parsel sınırları `canPlace` ile denetlenir).
+ */
 export function snapPlacement(kind: BuildingInst['kind'], wx: number, wy: number, rot: 0 | 1 = 0, bounds: FarmBounds = farmBounds()): { x: number; y: number } {
   const f = footprint({ kind, x: 0, y: 0, rot });
   const x = Math.round(wx - f.w / 2), y = Math.round(wy - f.d / 2);
+  if (bounds.land) return { x, y };
   return {
     x: Math.min(bounds.max - f.w, Math.max(bounds.min, x)),
     y: Math.min(bounds.max - f.d, Math.max(bounds.min, y)),
@@ -175,9 +186,15 @@ export function hudModel(save: SaveData, now: number): HudModel {
 /** Yapı alanı içindeki her kare: 1 = yürünemez (bina, duvar, inşaat alanı). Kare (cx, cy) dünya [cx, cx+1) × [cy, cy+1) aralığıdır. */
 export interface WalkGrid { min: number; max: number; size: number; blocked: Uint8Array }
 
-export function buildWalkGrid(buildings: readonly Pick<BuildingInst, 'kind' | 'x' | 'y' | 'rot'>[], bounds: FarmBounds = farmBounds()): WalkGrid {
+/** `reserved`: yapı olmasa da yürünemeyen dikdörtgenler (ör. açık tarla alanı). */
+export function buildWalkGrid(buildings: readonly Pick<BuildingInst, 'kind' | 'x' | 'y' | 'rot'>[], bounds: FarmBounds = farmBounds(), reserved: readonly { x: number; y: number; w: number; d: number }[] = []): WalkGrid {
   const size = bounds.max - bounds.min;
   const g: WalkGrid = { min: bounds.min, max: bounds.max, size, blocked: new Uint8Array(size * size) };
+  for (const r of reserved) {
+    for (let y = r.y; y < r.y + r.d; y++) for (let x = r.x; x < r.x + r.w; x++) {
+      if (cellInGrid(g, x, y)) g.blocked[(y - g.min) * size + (x - g.min)] = 1;
+    }
+  }
   for (const b of buildings) {
     const f = footprint(b);
     for (let y = f.y; y < f.y + f.d; y++) for (let x = f.x; x < f.x + f.w; x++) {

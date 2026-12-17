@@ -103,7 +103,8 @@ export const gothic = (id: ThemeId | undefined): GothicTheme => GOTHIC[id ?? 'me
 /** Yapıların Gotik görünen adları (arayüz sahipleri için başvuru; oyun verisi `BUILDING_MAP` içindedir ve burada değiştirilmez). */
 export const GOTHIC_BUILDING_NAMES: Readonly<Record<BuildingKind, string>> = {
   barn: 'Lanetli Kale', shelter: 'Birlik Kışlası', camp: 'Savaş Kampı', goldfield: 'Altın Madeni', storage: 'Hazine Mahzeni',
-  lab: 'Rün Laboratuvarı', tower: 'Gözetleme Kulesi', fence: 'Savunma Duvarı', board: 'Görev Dikilitaşı', clanhouse: 'Karanlık Klan Salonu',
+  lab: 'Rün Laboratuvarı', tower: 'Gözetleme Kulesi', archer: 'Gölge Okçu Kulesi', mortar: 'Kor Havanı', shrine: 'Rün Sunağı',
+  fence: 'Savunma Duvarı', board: 'Görev Dikilitaşı', clanhouse: 'Karanlık Klan Salonu',
 };
 
 

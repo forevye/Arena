@@ -35,6 +35,8 @@ export interface Live {
 }
 export interface UnitDef {
   id: string; name: string;
+  /** Görsel evrim kademesi (1–8). Yoksa 1 = taban çizim. Önbellek anahtarına girer (bkz. evolution.ts). */
+  lv?: number;
   order: readonly Slot[];
   parts: Partial<Record<Slot, PartDef>>;
   style: Style;
@@ -106,22 +108,34 @@ function solve(u: UnitDef, p: Pose): M[] {
 }
 
 // ───────────────────────── parça önbelleği (bake) ─────────────────────────
-interface Baked { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number }
+interface Baked { cv: HTMLCanvasElement; x: number; y: number; w: number; h: number; use: number; bytes: number }
 const bakes = new Map<string, Baked>();
+let bakeBytes = 0, useClock = 0;
+/** Parça bitmap'lerinin toplam piksel bütçesi (bayt). 10 birlik × 8 evrim kademesi aynı anda RAM'de kalmasın diye aşılınca en eski kullanılanlar atılır. */
+const BAKE_BUDGET = 72 * 1024 * 1024;
+/** Son bu kadar parça çizimi içinde kullanılanlar (≈ içinde bulunulan kare) asla atılmaz. */
+const BAKE_KEEP = 900;
+function evictBakes(): void {
+  const old = [...bakes.entries()].filter(([, b]) => b.use < useClock - BAKE_KEEP).sort((a, b) => a[1].use - b[1].use);
+  for (const [k, b] of old) { if (bakeBytes <= BAKE_BUDGET * 0.8) break; bakes.delete(k); bakeBytes -= b.bytes; }
+}
 /** Tasarım birimi başına piksel kademeleri (LOD). */
 const LODK = [0.8, 1.2, 1.8, 2.6, 3.6];
 const pickLod = (d: number): number => { for (let i = 0; i < LODK.length; i++) if (LODK[i] >= d * 0.88) return i; return LODK.length - 1; };
 const PAD = 8;
 function bakePart(u: UnitDef, slot: Slot, v: number, lod: number): Baked {
-  const key = u.id + '|' + slot + '|' + v + '|' + lod;
-  const hit = bakes.get(key); if (hit) return hit;
+  const key = u.id + '@' + (u.lv ?? 1) + '|' + slot + '|' + v + '|' + lod;
+  const hit = bakes.get(key); if (hit) { hit.use = ++useClock; return hit; }
   const part = u.parts[slot]!, k = LODK[lod];
   const x = part.bb[0] - PAD, y = part.bb[1] - PAD, w = part.bb[2] - part.bb[0] + PAD * 2, h = part.bb[3] - part.bb[1] + PAD * 2;
   const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.ceil(w * k)); cv.height = Math.max(1, Math.ceil(h * k));
   const c = cv.getContext('2d')!;
   c.setTransform(cv.width / w, 0, 0, cv.height / h, -x * (cv.width / w), -y * (cv.height / h));
   part.paint(c, v);
-  const b = { cv, x, y, w, h }; bakes.set(key, b); return b;
+  const bytes = cv.width * cv.height * 4, b = { cv, x, y, w, h, use: ++useClock, bytes };
+  bakes.set(key, b); bakeBytes += bytes;
+  if (bakeBytes > BAKE_BUDGET) evictBakes();
+  return b;
 }
 /** Bir birimin tüm parçalarını (tüm varyantlarıyla) belirli LOD'da önceden hazırlar. */
 export function prebake(u: UnitDef, lod: number): void {

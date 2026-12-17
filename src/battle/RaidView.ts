@@ -1,5 +1,8 @@
 // Hisar Baskını savaş ekranı: 16×16 harita, savunmalar, dış halkadan birlik indirme, 3 büyü yuvası,
 // süre, yıkım yüzdesi, yıldızlar ve ganimet. Kurallar `RaidSim` içindedir; burada yalnızca çizim ve girdi var.
+import { heroBattle } from '../../shared/liveops/heroes';
+import { heroPortraitUrl } from '../art/hero';
+import { heroTarget } from './hero-target';
 import { fitCanvas, h, loop } from '../ui/dom';
 import { botTag, icon } from '../ui/widgets';
 import { cardEl } from '../ui/card';
@@ -73,6 +76,7 @@ export class RaidView {
   private stopLoop: (() => void) | null = null;
   private dialog: Handle | null = null;
   private sel: Pick | null = null;
+  private heroBtn: HTMLButtonElement | null = null;
   private aim: Spot | null = null;
   private cardDrag: CardDrag | null = null;
   private gesture: Gesture | null = null;
@@ -117,7 +121,7 @@ export class RaidView {
   private buildDock(): HTMLElement {
     const troops = Object.entries(this.setup.attacker.reserve).filter(([, n]) => n > 0).map(([id]) => {
       const slot = h('button', { class: 'bv-slot bv-troop', type: 'button', 'aria-label': CARD_MAP[id]?.name ?? id },
-        cardEl(id, { mini: true, hideCost: true }), h('span', { class: 'bv-left' }), h('span', { class: 'bv-done' }, 'BİTTİ'));
+        cardEl(id, { mini: true, hideCost: true, artLevel: this.setup.attacker.levels[id] }), h('span', { class: 'bv-left' }), h('span', { class: 'bv-done' }, 'BİTTİ'));
       this.bindCard(slot, { kind: 'troop', id });
       this.troopSlots.set(id, slot);
       return slot;
@@ -131,6 +135,14 @@ export class RaidView {
       this.spellSlots.set(id, slot);
       return slot;
     });
+    const hero = this.setup.attacker.hero;
+    if (hero && !this.defense) {                      // kahraman yeteneği: tek dokunuş, hedef otomatik (hero-target.ts)
+      const b = heroBattle(hero.id, hero.level);
+      this.heroBtn = h('button', { class: 'bv-spell bv-hero', type: 'button', 'aria-label': b ? `${b.name} yeteneği` : 'Kahraman yeteneği', title: b?.spell.text },
+        h('img', { src: heroPortraitUrl(hero.id, hero.level), alt: '', draggable: 'false' }), h('span', { class: 'bv-left' }, 'HAZIR'));
+      this.heroBtn.addEventListener('click', () => { if (!this.ended) this.castHero(); });
+      spells.push(this.heroBtn);
+    }
     return h('footer', { class: 'bv-bottom' },
       h('div', { class: 'bv-spellrow' }, h('div', { class: 'bv-spells' }, ...spells), this.pickEl),
       h('div', { class: 'bv-troops' }, h('div', { class: 'bv-troops-in' }, ...troops)));
@@ -295,6 +307,19 @@ export class RaidView {
       setText(slot.querySelector('.bv-left')!, String(left));
     }
     setText(this.pickEl, this.pickText());
+    const hi = this.heroBtn ? this.sim.hero : null;
+    if (this.heroBtn && hi) {
+      this.heroBtn.classList.toggle('done', !hi.ready);
+      setText(this.heroBtn.querySelector('.bv-left')!, hi.ready ? 'HAZIR' : Math.ceil(hi.left) + ' sn');
+    }
+  }
+
+  private castHero(): void {
+    const t = heroTarget(this.sim);
+    if (!t) { this.notice.show('Yetenek için uygun hedef yok.'); sfx('error'); return; }
+    const r = this.sim.castHero?.(t.x, t.y) ?? { ok: false, reason: 'Kahraman yok.' };
+    if (!r.ok) { this.notice.show(r.reason); sfx('error'); return; }
+    haptic(14);
   }
 
   private pickText(): string {
@@ -435,7 +460,7 @@ export class RaidView {
     const dead = u.state === 'dead';
     drawAnimalSprite(this.ctx, u.card, {
       x: q.x, y: feet, h: size, facing: memo.f, anim: ANIM[u.state], t: u.animT, atk: u.atk, team: u.team,
-      flash: u.hitFlash, alpha: dead ? Math.max(0, 1 - u.deadT) : 1, die: dead ? u.deadT : 0,
+      flash: u.hitFlash, alpha: dead ? Math.max(0, 1 - u.deadT) : 1, die: dead ? u.deadT : 0, visualLevel: u.level,
     });
     if (!dead) drawStatus(this.ctx, u, q.x, feet, size, this.t);
   }
@@ -471,7 +496,7 @@ export class RaidView {
     } else {
       const size = this.spriteH(def.id, def.radius);
       groundCircle(ctx, cam, a.x, a.y, 0.55, check.ok ? 'rgba(96,255,150,.4)' : 'rgba(255,80,60,.4)', check.ok ? '#caffda' : '#ffa092', 2);
-      drawAnimalSprite(ctx, def.id, { x: q.x, y: q.y, h: size, anim: 'idle', t: this.t, team: this.side, alpha: 0.65 });
+      drawAnimalSprite(ctx, def.id, { x: q.x, y: q.y, h: size, anim: 'idle', t: this.t, team: this.side, alpha: 0.65, visualLevel: this.setup.attacker.levels[def.id] });
       top = q.y - size - 12;
     }
     if (!check.ok) drawLabel(ctx, q.x, top, check.reason, this.size.w);

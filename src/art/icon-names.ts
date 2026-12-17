@@ -5,7 +5,7 @@ export const ICON_NAMES = [
   'gold', 'gem', 'essence', 'trophy', 'star', 'star-empty', 'xp', 'heart', 'sword', 'shield', 'bolt', 'energy',
   'clock', 'hourglass', 'lock', 'check', 'cross', 'plus', 'minus', 'info', 'warning', 'bell', 'paw', 'crown', 'skull',
   // alt gezinme
-  'tab-farm', 'tab-battle', 'tab-cards', 'tab-clan', 'tab-profile',
+  'tab-farm', 'tab-battle', 'tab-cards', 'tab-clan', 'tab-profile', 'tab-world',
   // eylemler
   'build', 'hammer', 'upgrade', 'collect', 'move', 'rotate', 'trash', 'speed', 'play', 'pause', 'flag',
   'refresh', 'share', 'copy', 'edit', 'search', 'filter', 'sort', 'back', 'close', 'chevron-right', 'chevron-down', 'gear',
@@ -15,7 +15,7 @@ export const ICON_NAMES = [
   // modlar
   'm-arena', 'm-raid', 'm-test',
   // binalar
-  'b-barn', 'b-shelter', 'b-camp', 'b-goldfield', 'b-storage', 'b-lab', 'b-tower', 'b-fence', 'b-board', 'b-clanhouse',
+  'b-barn', 'b-shelter', 'b-camp', 'b-goldfield', 'b-storage', 'b-lab', 'b-tower', 'b-archer', 'b-mortar', 'b-shrine', 'b-fence', 'b-board', 'b-clanhouse',
   // büyüler
   'sp-heal', 'sp-lightning', 'sp-haste', 'sp-shield', 'sp-poison', 'sp-freeze',
   // nadirlik

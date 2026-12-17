@@ -8,6 +8,7 @@ import { INK_G } from './theme';
 import { barracksAnatomy, campAnatomy, clanAnatomy, keepAnatomy, Z0 } from './structures-core';
 import { labAnatomy, mineAnatomy, vaultAnatomy } from './structures-eco';
 import { boardAnatomy, towerAnatomy } from './structures-def';
+import { archerAnatomy, mortarAnatomy, shrineAnatomy } from './structures-arms';
 import { heightOf } from './heights';
 
 const SOOT = '#2B2234';
@@ -23,6 +24,9 @@ export function anatomyOf(b: BCtx): Anatomy {
     case 'storage': return vaultAnatomy(x, y);
     case 'lab': return labAnatomy(x, y, lv);
     case 'tower': return towerAnatomy(x, y, lv);
+    case 'archer': return archerAnatomy(x, y, lv);
+    case 'mortar': return mortarAnatomy(x, y, lv);
+    case 'shrine': return shrineAnatomy(x, y, lv);
     case 'fence': return { mass: { x0: x + 0.38, y0: y + 0.38, x1: x + 0.62, y1: y + 0.62, h: 0.9, z: 0 }, vent: [x + 0.5, y + 0.5, 1.0] };
     case 'board': return boardAnatomy(x, y, w, d);
     case 'clanhouse': return clanAnatomy(x, y);
@@ -99,6 +103,9 @@ const RUINS: Partial<Record<string, RuinSpec>> = {
   storage: { stubs: [[0.3, 0.35, 1.4, 0.3, 0.55], [0.3, 0.35, 0.3, 1.2, 0.4], [1.45, 0.4, 0.28, 1.1, 0.35]], heaps: [[1.0, 1.1, 0.5], [0.6, 1.6, 0.3]], beams: 3, vent: [1.0, 1.0, 0.4] },
   lab: { stubs: [], stumps: [[1.0, 0.9, 0.5, 0.65]], heaps: [[0.55, 1.5, 0.4], [1.55, 1.45, 0.4]], beams: 4, vent: [1.0, 0.9, 0.7] },
   tower: { stubs: [], stumps: [[1.0, 1.0, 0.52, 0.8]], heaps: [[0.45, 1.5, 0.4], [1.6, 1.55, 0.4], [1.5, 0.45, 0.32]], beams: 3, vent: [1.0, 1.0, 0.85] },
+  archer: { stubs: [], stumps: [[0.5, 0.5, 0.3, 0.55]], heaps: [[0.2, 0.75, 0.22], [0.8, 0.8, 0.2]], beams: 2, vent: [0.5, 0.5, 0.6] },
+  mortar: { stubs: [], stumps: [[1.0, 1.0, 0.55, 0.45]], heaps: [[0.5, 1.5, 0.4], [1.55, 1.5, 0.4], [1.5, 0.5, 0.3]], beams: 3, vent: [1.0, 1.0, 0.6] },
+  shrine: { stubs: [], stumps: [[1.0, 1.0, 0.3, 0.6]], heaps: [[0.55, 1.45, 0.35], [1.5, 1.45, 0.4]], beams: 2, vent: [1.0, 1.0, 0.7] },
   board: { stubs: [], heaps: [], beams: 0, vent: [1, 0.5, 0.8] },
   clanhouse: { stubs: [[0.3, 0.4, 1.4, 0.28, 0.65], [0.3, 0.4, 0.28, 1.35, 0.5], [1.42, 0.4, 0.28, 1.35, 0.4]], heaps: [[1.0, 1.0, 0.55]], beams: 5, vent: [1.0, 1.0, 0.5] },
 };

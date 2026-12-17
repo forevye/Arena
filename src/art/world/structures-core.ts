@@ -2,9 +2,10 @@
 import { hipRoof, gableRoof } from '../../iso/draw';
 import {
   type Anatomy, type BCtx, LW, alpha, blk, brazier, cloth, courses, crown, cyl, disc, faceArch, faceCircle, faceLines, flame, gate, glow, lancet, lighten, darken, line3,
-  lines3, merlons, mix, orb, pad, pennant, ring, skullFace, spire, stoneBlock, torch, warBanner, pg, rng, faceRect, facePts, slab, mesh, polyBatch, crystal, bat, embers, smoke, cracks, skull3,
+  lines3, merlons, mix, orb, pad, pennant, ring, skullFace, spire, stoneBlock, torch, warBanner, pg, rng, faceRect, facePts, slab, mesh, polyBatch, crystal, bat, embers, smoke, cracks, skull3, runeRing,
 } from './kit';
 import { INK_G } from './theme';
+import { type KeepLivery, gateTrim, keepFrieze, keepHipRoof, keepLivery, lancetFrame, sparkles, spireDress, stepCarpet, turretDress, windowHalos } from './evolution';
 
 export const Z0 = 0.07;   // taş döşeme platformunun üst yüzü
 
@@ -31,103 +32,127 @@ export const keepAnatomy = (x: number, y: number, lv: number): Anatomy => {
   return { mass: { x0: cx - k, y0: cy - k, x1: cx + k, y1: cy + k, h: s.h, z: Z0 }, vent: [cx, cy, Z0 + s.h + s.upper + (s.spire ? 0.1 : 0.5)] };
 };
 
-function turret(b: BCtx, cx: number, cy: number, r: number, z: number, h: number, spireH: number, color: string, roofColor: string, gold: boolean, broken = false): void {
+function turret(b: BCtx, cx: number, cy: number, r: number, z: number, h: number, spireH: number, color: string, roofColor: string, gold: boolean, broken = false, L?: KeepLivery, side: 1 | -1 = 1): void {
   const th = b.th;
   cyl(b, cx, cy, r, h, color, { z, rTop: r * 1.06, lw: LW(b, 0.85) });
-  cyl(b, cx, cy, r * 1.12, 0.07, gold ? th.gold : th.stoneDark, { z: z + h - 0.09, rTop: r * 1.16, lw: LW(b, 0.7) });
+  if (L && !broken && L.tier >= 2) turretDress(b, L, cx, cy, r, z, h, side);
+  cyl(b, cx, cy, r * 1.12, 0.07, L ? (L.tier >= 3 ? L.metal : L.trim) : gold ? th.gold : th.stoneDark, { z: z + h - 0.09, rTop: r * 1.16, lw: LW(b, 0.7) });
   if (broken) return;
   slit(b, cx, cy, r * 1.02, z + h * 0.55, 0.26);
   spire(b, cx, cy, r * 1.3, spireH, roofColor, { z: z + h + 0.01, lw: LW(b, 0.85) });
+  if (!L || L.tier < 2) return;
+  spireDress(b, cx, cy, r * 1.3, z + h + 0.01, spireH, L.tier >= 4 ? 3 : 2, L.tier >= 3 ? L.metal : L.roofHi, L.tier >= 3 ? L.metal : null);
+  if (L.tier >= 3) pennant(b, cx, cy, z + h + 0.01 + spireH + 0.02, 0.32, L.banner, side > 0 ? 1 : 2);
 }
-function pinnacle(b: BCtx, px: number, py: number, z: number, gold: boolean): void {
+function pinnacle(b: BCtx, px: number, py: number, z: number, gold: boolean, L?: KeepLivery): void {
   const th = b.th;
-  cyl(b, px, py, 0.1, 0.2, th.stone, { z, rTop: 0.115, lw: LW(b, 0.7) });
-  spire(b, px, py, 0.15, 0.55, th.roof, { z: z + 0.2, lw: LW(b, 0.7) });
-  if (gold) disc(b, px, py, z + 0.78, 0.04, th.gold, INK_G);
+  cyl(b, px, py, 0.1, 0.2, L ? L.stone : th.stone, { z, rTop: 0.115, lw: LW(b, 0.7) });
+  spire(b, px, py, 0.15, 0.55, L ? L.roof : th.roof, { z: z + 0.2, lw: LW(b, 0.7) });
+  if (gold) disc(b, px, py, z + 0.78, 0.04, L ? L.metal : th.gold, INK_G);
 }
 
+/** Kale çizicisi. Görsel evrim: seviye başına canlı renk giysisi `evolution.ts` içinde tanımlıdır (oyun verisi değişmez). */
 export function drawKeep(b: BCtx): void {
   const { th, lv } = b, s = KEEP[lv - 1];
+  const L = keepLivery(th, lv, b.o.style), tier = L.tier;
   const cx = b.x + 1.5, cy = b.y + 1.5, k = s.ks / 2;
   const x0 = cx - k, x1 = cx + k, y0 = cy - k, y1 = cy + k, H = s.h, zt = Z0 + H;
-  const stone = lv >= 4 ? mix(th.stone, th.obsidian, 0.22) : th.stone;
-  const roof = th.roof, gold = lv >= 4;
+  const stone = L.stone, roof = L.roof, gold = tier >= 4;
   pad(b, b.x, b.y, 3, 3, { color: mix(th.stoneDark, th.dirtDark, 0.35) });
-  if (lv >= 3) {
+  if (tier >= 3) {
     const pulse = 0.55 + Math.sin(b.t * 2.2) * 0.2;
-    ring(b, cx, cy, Z0 + 0.005, 1.4, alpha(th.accent, 0.35 * pulse + 0.2), LW(b, 0.9), null, [0.16, 0.12]);
+    ring(b, cx, cy, Z0 + 0.005, 1.4, alpha(L.gem, 0.35 * pulse + 0.2), LW(b, 0.9), null, [0.16, 0.12]);
   }
+  if (tier >= 4) runeRing(b, cx, cy, Z0 + 0.007, 1.22, alpha(L.metal, 0.8), LW(b, 0.8), { dash: [0.1, 0.14], speed: -0.2 });
   // arka sur parçaları (iç yüzleri görünür)
   if (s.wall) {
-    const wm = mix(th.stone, th.stoneDark, 0.5), wt = 0.2, wh = 0.48, e = 2.76;
+    const wm = mix(stone, th.stoneDark, 0.5), wt = 0.2, wh = 0.48, e = 2.76;
     blk(b, b.x + 0.12, b.y + 0.12, wt, e, wh, wm, { z: Z0, lw: LW(b, 0.75) });
     blk(b, b.x + 0.12 + wt, b.y + 0.12, e - wt, wt, wh, wm, { z: Z0, lw: LW(b, 0.75) });
     merlons(b, b.x + 0.12, b.y + 0.12, 'y', e, Z0 + wh, wm, { size: wt, h: 0.15, skipEnds: false });
     merlons(b, b.x + 0.12 + wt, b.y + 0.12, 'x', e - wt, Z0 + wh, wm, { size: wt, h: 0.15 });
   }
   // gövde + kornişler
+  // kaide gövdeden ÖNCE çizilir: üst yüzü duvarın alt yarısını düz renkle örtmesin (eski görsel hata)
+  blk(b, x0 - 0.04, y0 - 0.04, k * 2 + 0.08, k * 2 + 0.08, 0.07, tier >= 4 ? mix(th.stoneDark, L.metal, 0.5) : th.stoneDark, { z: Z0, lw: LW(b, 0.7) });
   stoneBlock(b, x0, y0, k * 2, k * 2, H, stone, { z: Z0, rows: Math.round(H / 0.3) });
-  blk(b, x0 - 0.04, y0 - 0.04, k * 2 + 0.08, k * 2 + 0.08, 0.07, th.stoneDark, { z: Z0, lw: LW(b, 0.7) });
-  blk(b, x0 - 0.05, y0 - 0.05, k * 2 + 0.1, k * 2 + 0.1, 0.08, gold ? th.gold : lighten(stone, 0.1), { z: zt - 0.08, lw: LW(b, 0.7), top: lighten(stone, 0.18) });
+  const cornice = tier >= 4 ? L.metal : tier === 3 ? L.trim : lighten(stone, 0.1);
+  blk(b, x0 - 0.05, y0 - 0.05, k * 2 + 0.1, k * 2 + 0.1, 0.08, cornice, { z: zt - 0.08, lw: LW(b, 0.7), top: tier >= 3 ? lighten(cornice, 0.2) : lighten(stone, 0.18) });
+  const wz0 = Z0 + H * 0.5, wz1 = wz0 + 0.42 + lv * 0.02, wzm = (wz0 + wz1) / 2;
+  if (tier >= 2) keepFrieze(b, L, x0, x1, y0, y1, Math.max(wz1 + 0.05, zt - 0.3), zt - 0.1);
+  if (tier >= 3) windowHalos(b, L, [[cx - 0.62, y1 + 0.01, wzm], [cx + 0.62, y1 + 0.01, wzm], [x1 + 0.01, cy - 0.55, wzm], [x1 + 0.01, cy + 0.55, wzm], [x1 + 0.01, cy, Z0 + 0.575]]);
 
   // ön cephe (+y): kapı, pencereler, kafatası
   const gw = 0.32 + lv * 0.02, gz1 = Z0 + 0.88 + lv * 0.03;
-  gate(b, 'y', y1, cx - gw, cx + gw, Z0, gz1, { glow: th.windowGlow });
+  gate(b, 'y', y1, cx - gw, cx + gw, Z0, gz1, { glow: L.glow });
+  if (tier >= 2) gateTrim(b, L, y1, cx, gw, Z0, gz1);
   if (lv >= 2) skullFace(b, 'y', y1 + 0.003, cx, gz1 + 0.2, 1);
-  const wz0 = Z0 + H * 0.5, wz1 = wz0 + 0.42 + lv * 0.02;
-  lancet(b, 'y', y1, cx - 0.72, cx - 0.52, wz0, wz1);
-  lancet(b, 'y', y1, cx + 0.52, cx + 0.72, wz0, wz1);
+  lancet(b, 'y', y1, cx - 0.72, cx - 0.52, wz0, wz1, L.glow);
+  lancet(b, 'y', y1, cx + 0.52, cx + 0.72, wz0, wz1, L.glow);
   // sağ cephe (+x)
-  lancet(b, 'x', x1, cy - 0.66, cy - 0.44, wz0, wz1);
-  lancet(b, 'x', x1, cy + 0.44, cy + 0.66, wz0, wz1);
-  lancet(b, 'x', x1, cy - 0.1, cy + 0.1, Z0 + 0.3, Z0 + 0.3 + 0.55);
-  if (lv >= 3) cloth(b, 'x', x1 + 0.012, cy, zt - 0.08, 0.3, 0.72, th.banner, th.bannerTrim, 1);
+  lancet(b, 'x', x1, cy - 0.66, cy - 0.44, wz0, wz1, L.glow);
+  lancet(b, 'x', x1, cy + 0.44, cy + 0.66, wz0, wz1, L.glow);
+  lancet(b, 'x', x1, cy - 0.1, cy + 0.1, Z0 + 0.3, Z0 + 0.3 + 0.55, L.glow);
+  if (tier >= 4) {
+    lancetFrame(b, L.metal, 'y', y1, cx - 0.72, cx - 0.52, wz0, wz1); lancetFrame(b, L.metal, 'y', y1, cx + 0.52, cx + 0.72, wz0, wz1);
+    lancetFrame(b, L.metal, 'x', x1, cy - 0.66, cy - 0.44, wz0, wz1); lancetFrame(b, L.metal, 'x', x1, cy + 0.44, cy + 0.66, wz0, wz1);
+  }
+  if (lv >= 3) cloth(b, 'x', x1 + 0.012, cy, zt - 0.08, 0.3, 0.72, L.banner, L.bannerTrim, 1);
 
   // tepe
   if (lv === 1) {
-    hipRoof(b.ctx, b.cam, x0, y0, k * 2, k * 2, 0.95, roof, { z: zt, over: 0.12, ink: INK_G, lw: LW(b, 0.9) });
-    pennant(b, cx, cy, zt + 0.95, 0.55, th.banner, 1);
+    keepHipRoof(b, L, x0, y0, k * 2, k * 2, 0.95, zt, 0.12);
+    pennant(b, cx, cy, zt + 0.95, 0.55, L.banner, 1);
   } else {
     merlons(b, x0, y0, 'x', k * 2, zt, stone, { size: 0.2, h: 0.24 });
     merlons(b, x0, y0, 'y', k * 2, zt, stone, { size: 0.2, h: 0.24, skipEnds: true });
-    if (s.pin) pinnacle(b, x0 + 0.1, y0 + 0.1, zt + 0.24, gold);
+    if (s.pin) pinnacle(b, x0 + 0.1, y0 + 0.1, zt + 0.24, tier >= 3, L);
     if (lv === 2) {
-      hipRoof(b.ctx, b.cam, cx - 0.5, cy - 0.5, 1.0, 1.0, 0.9, roof, { z: zt, over: 0.1, ink: INK_G, lw: LW(b, 0.9) });
-      pennant(b, cx, cy, zt + 0.9, 0.55, th.banner, 1);
+      keepHipRoof(b, L, cx - 0.5, cy - 0.5, 1.0, 1.0, 0.9, zt, 0.1);
+      pennant(b, cx, cy, zt + 0.9, 0.55, L.banner, 1);
     } else {
       const u = s.upper, uk = lv >= 4 ? 0.6 : 0.52;
       stoneBlock(b, cx - uk, cy - uk, uk * 2, uk * 2, u, stone, { z: zt, rows: 3 });
-      blk(b, cx - uk - 0.04, cy - uk - 0.04, uk * 2 + 0.08, uk * 2 + 0.08, 0.07, gold ? th.gold : th.stoneDark, { z: zt + u - 0.07, lw: LW(b, 0.6) });
-      lancet(b, 'y', cy + uk, cx - 0.12, cx + 0.12, zt + 0.16, zt + u - 0.12);
-      lancet(b, 'x', cx + uk, cy - 0.12, cy + 0.12, zt + 0.16, zt + u - 0.12);
-      spire(b, cx, cy, uk * 1.2, s.spire, th.roofAlt, { z: zt + u, lw: LW(b, 0.95) });
-      if (gold) crystal(b, cx, cy, zt + u + s.spire + 0.06, 0.3, 0.09, th.accent, 0.5);
-      else pennant(b, cx, cy, zt + u + s.spire, 0.6, th.banner, 2);
+      blk(b, cx - uk - 0.04, cy - uk - 0.04, uk * 2 + 0.08, uk * 2 + 0.08, 0.07, tier >= 4 ? L.metal : L.trim, { z: zt + u - 0.07, lw: LW(b, 0.6) });
+      lancet(b, 'y', cy + uk, cx - 0.12, cx + 0.12, zt + 0.16, zt + u - 0.12, L.glow);
+      lancet(b, 'x', cx + uk, cy - 0.12, cy + 0.12, zt + 0.16, zt + u - 0.12, L.glow);
+      cloth(b, 'y', cy + uk + 0.012, cx - 0.34, zt + u - 0.1, 0.2, u * 0.78, L.banner, L.bannerTrim, 3);
+      cloth(b, 'x', cx + uk + 0.012, cy - 0.34, zt + u - 0.1, 0.2, u * 0.78, L.banner, L.bannerTrim, 4);
+      if (tier >= 4) {
+        cloth(b, 'y', cy + uk + 0.012, cx + 0.34, zt + u - 0.1, 0.2, u * 0.78, L.banner, L.bannerTrim, 5);
+        cloth(b, 'x', cx + uk + 0.012, cy + 0.34, zt + u - 0.1, 0.2, u * 0.78, L.banner, L.bannerTrim, 6);
+      }
+      spire(b, cx, cy, uk * 1.2, s.spire, L.spire, { z: zt + u, lw: LW(b, 0.95) });
+      spireDress(b, cx, cy, uk * 1.2, zt + u, s.spire, tier >= 4 ? 3 : 2, L.spireBand, null);
+      if (gold) crystal(b, cx, cy, zt + u + s.spire - 0.02, 0.42, 0.12, L.gem, 0.6);
+      else pennant(b, cx, cy, zt + u + s.spire, 0.6, L.banner, 2);
     }
     merlons(b, x0, y1 - 0.2, 'x', k * 2, zt, stone, { size: 0.2, h: 0.24 });
     merlons(b, x1 - 0.2, y0, 'y', k * 2, zt, stone, { size: 0.2, h: 0.24, skipEnds: true });
-    if (s.pin) pinnacle(b, x1 - 0.1, y1 - 0.1, zt + 0.24, gold);
+    if (s.pin) pinnacle(b, x1 - 0.1, y1 - 0.1, zt + 0.24, tier >= 3, L);
   }
   // yan kuleler (sol, sağ)
   if (s.turH > 0) {
     const tr = lv >= 4 ? 0.34 : 0.3, tH = H + s.turH, tSpire = 0.7 + lv * 0.12;
-    turret(b, x0, y1, tr, Z0, tH, tSpire, th.stone, roof, gold);
-    turret(b, x1, y0, tr, Z0, tH, tSpire, th.stone, roof, gold);
+    turret(b, x0, y1, tr, Z0, tH, tSpire, stone, roof, gold, false, L, 1);
+    turret(b, x1, y0, tr, Z0, tH, tSpire, stone, roof, gold, false, L, -1);
   }
-  // ön: basamak + meşale / mangal
+  // ön: basamak + halı + meşale / mangal
   blk(b, cx - 0.55, y1, 1.1, 0.32, 0.05, th.stoneLight, { z: Z0, lw: LW(b, 0.6) });
+  if (tier >= 2) stepCarpet(b, L, cx, y1, Z0 + 0.05, Z0, b.y + 2.97);
   if (lv >= 3) {
-    brazier(b, cx - 0.82, y1 + 0.2, Z0, 1.05, 1, th.accent, th.accentSoft);
-    brazier(b, cx + 0.82, y1 + 0.2, Z0, 1.05, 2, th.accent, th.accentSoft);
+    brazier(b, cx - 0.82, y1 + 0.2, Z0, 1.05, 1, L.gem, lighten(L.gem, 0.5));
+    brazier(b, cx + 0.82, y1 + 0.2, Z0, 1.05, 2, L.gem, lighten(L.gem, 0.5));
   } else {
     torch(b, cx - 0.72, y1 + 0.16, Z0, 0.5, 1);
     torch(b, cx + 0.72, y1 + 0.16, Z0, 0.5, 2);
   }
   if (lv >= 4) {
     const top = zt + s.upper + s.spire;
-    embers(b, cx, cy, zt, 1.2, 9, b.seed % 97, th.accent, 1.6);
+    embers(b, cx, cy, zt, 1.2, 9, b.seed % 97, L.gem, 1.6);
     bat(b, cx + Math.cos(b.t * 0.9) * 1.35, cy + Math.sin(b.t * 0.9) * 1.35, top - 0.5 + Math.sin(b.t * 1.7) * 0.15, 1, 0);
     bat(b, cx + Math.cos(b.t * 0.9 + 3.1) * 1.5, cy + Math.sin(b.t * 0.9 + 3.1) * 1.5, top - 0.9, 0.85, 2);
+    if (b.dmg < 0.5) sparkles(b, cx, cy, zt + 0.2, 1.25, 7, b.seed % 89, lighten(L.metal, 0.35));
   }
 }
 

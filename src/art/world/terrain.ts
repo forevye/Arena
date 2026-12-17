@@ -9,16 +9,34 @@ import type { FarmSeason, WorldStyle } from '../../../shared/contract/v3';
 
 type Ctx = CanvasRenderingContext2D;
 
-const hash2 = (i: number, j: number): number => {
+const hashBase = (i: number, j: number): number => {
   let h = (Math.imul(i + 11, 374761393) + Math.imul(j + 7, 668265263)) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
+/** Tamsayı çifti → [0,1) kararlı sözde-rastgele sayı (çizim ve dağılım için ortak). */
+export const hash2 = hashBase;
 
 /** Temaya özgü parlayan çatlak/kor rengi (null: yalnız koyu çatlak). */
 const GLOW: Record<ThemeId, string | null> = { meadow: null, wheat: '#FF7A2A', forest: '#6AF0A8', snow: '#7AE4FF', kingdom: '#FF3D5A' };
 
-export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: number, gridH: number, t: number, buildBounds: { min: number; max: number } = { min: 2, max: 14 }, style: WorldStyle = 'gothic', season: FarmSeason = 'spring'): void {
+/** Zemin çiziminin isteğe bağlı parçaları. Varsayılanlar baskın ekranlarındaki eski görünümü korur. */
+export interface GroundOpts {
+  /** Adanın karanlık kaya eteği (yan yüzler). Üs ekranında arazi kesintisiz sürdüğü için kapatılır. */
+  skirts?: boolean;
+  /** Yapı alanı çerçevesi (kesikli rün çizgisi + köşe işaretleri). */
+  frame?: boolean;
+  /** Yapı alanının ortasından geçen iki patika. */
+  paths?: boolean;
+  /** Dış kenar çizgisi. */
+  edge?: boolean;
+  /** Desen tohumu kayması: her parselde farklı leke/ot düzeni çıksın diye parsel koordinatından türetilir. */
+  hx?: number; hy?: number;
+}
+
+export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: number, gridH: number, t: number, buildBounds: { min: number; max: number } = { min: 2, max: 14 }, style: WorldStyle = 'gothic', season: FarmSeason = 'spring', opts: GroundOpts = {}): void {
+  const { skirts = true, frame = true, paths = true, edge = true, hx = 0, hy = 0 } = opts;
+  const hash2 = (i: number, j: number): number => hashBase(i + hx, j + hy);
   const living = style === 'living', th = worldTheme(theme, style, season), k = cam.scale, lw = Math.max(1.2, lineWidth(cam, 1.1)), depth = living ? 0.28 : 0.7, glow = living ? null : GLOW[theme];
   const pulse = 0.55 + Math.sin(t * 2) * 0.2;
   const P: Pt[][] = [];
@@ -63,8 +81,7 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
       ctx.strokeStyle = alpha(glow, 0.45 + pulse * 0.3); ctx.lineWidth = Math.max(1.4, lw * 1.1); ctx.lineCap = 'round'; ctx.stroke(); ctx.lineCap = 'butt';
     }
   };
-  face('x', darken(th.dirtDark, 0.3), 1);
-  face('y', darken(th.dirtDark, 0.05), 2);
+  if (skirts) { face('x', darken(th.dirtDark, 0.3), 1); face('y', darken(th.dirtDark, 0.05), 2); }
 
   /* ── 2) Zemin: tek koyu taban + lekeler (satranç yok). Tüm lekeler renk kovalarında, kova başına tek dolgu ── */
   const ellipse = (x: number, y: number, r: number, sq = 1): [number, number, number, number] => { const q = cam.project(x, y, 0); return [q.x, q.y, r * k, r * k * cam.sinElev * sq]; };
@@ -92,7 +109,7 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
   }
   // patika: yapı alanının ortasından geçen iki kıvrımlı yol (açık leke zinciri + koyu kenar)
   const cMid = (buildBounds.min + buildBounds.max) / 2;
-  for (let u = buildBounds.min - 1; u <= buildBounds.max + 1; u += 0.34) {
+  if (paths) for (let u = buildBounds.min - 1; u <= buildBounds.max + 1; u += 0.34) {
     const wob = Math.sin(u * 0.9 + 1.3) * 0.45 + (hash2(Math.round(u * 3), 4) - 0.5) * 0.25, wob2 = Math.sin(u * 0.8 + 4) * 0.45 + (hash2(Math.round(u * 3), 9) - 0.5) * 0.25;
     for (const [x, y, sd] of [[u, cMid + wob, 1], [cMid + wob2, u, 2]] as const) {
       const rr = 0.34 + hash2(Math.round(u * 9), sd * 5) * 0.16;
@@ -174,6 +191,7 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
   ctx.restore();
 
   /* ── 4) Yapı alanı çerçevesi: kesikli rün çizgisi + köşe/orta işaretleri ── */
+  if (frame) {
   const { min, max } = buildBounds, c4 = [cam.project(min, min, 0), cam.project(max, min, 0), cam.project(max, max, 0), cam.project(min, max, 0)];
   ctx.save();
   ctx.setLineDash([k * 0.16, k * 0.12]); ctx.lineDashOffset = -t * k * 0.2;
@@ -185,9 +203,10 @@ export function drawFarmGround(ctx: Ctx, cam: IsoCamera, theme: ThemeId, gridW: 
   const marks: [number, number][] = [mid(min, min), mid(max, min), mid(max, max), mid(min, max), mid((min + max) / 2, min), mid(max, (min + max) / 2), mid((min + max) / 2, max), mid(min, (min + max) / 2)];
   for (const [mx, my] of marks) { const q = cam.project(mx, my, 0), r = k * 0.11; ctx.moveTo(q.x, q.y - r); ctx.lineTo(q.x + r * 1.3, q.y); ctx.lineTo(q.x, q.y + r); ctx.lineTo(q.x - r * 1.3, q.y); ctx.closePath(); }
   ctx.fillStyle = alpha(th.accent, living ? 0.12 : 0.55); ctx.fill(); ctx.strokeStyle = alpha(INK_G, living ? 0.12 : 0.8); ctx.lineWidth = Math.max(1, k * (living ? 0.008 : 0.02)); ctx.stroke();
+  }
 
   /* ── 5) Dış kenar çizgisi ── */
-  poly(ctx, [P[0][0], P[0][gridW], P[gridH][gridW], P[gridH][0]], null, living ? alpha(th.edge, 0.55) : INK_G, living ? Math.max(1, lw * 0.55) : lw);
+  if (edge) poly(ctx, [P[0][0], P[0][gridW], P[gridH][gridW], P[gridH][0]], null, living ? alpha(th.edge, 0.55) : INK_G, living ? Math.max(1, lw * 0.55) : lw);
 }
 
 /* ───────────────────────────────────── Arka plan ───────────────────────────────────── */

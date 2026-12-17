@@ -36,7 +36,7 @@ function drawTroop(ctx: CanvasRenderingContext2D, cam: IsoCamera, life: Life, c:
   shadow(ctx, cam, c.x, c.y, 0.4 * k, 0.26 * k, 0.42);
   const p = cam.project(c.x, c.y, c.z + life.jumpOf(c));
   const anim = c.react > 0 ? 'cheer' : c.mode === 'walk' ? 'walk' : c.mode === 'drill' && c.timer <= 0 ? 'attack' : 'idle';
-  drawAnimalSprite(ctx, c.art, { x: p.x, y: p.y + bobOf(c, o), h: life.heightUnits(c) * cam.zPx, facing: c.facing, anim, t: o.t + c.phase, atk: c.swing, team: 0 });
+  drawAnimalSprite(ctx, c.art, { x: p.x, y: p.y + bobOf(c, o), h: life.heightUnits(c) * cam.zPx, facing: c.facing, anim, t: o.t + c.phase, atk: c.swing, team: 0, visualLevel: c.kind === 'troop' ? life.levelOf(c.art) : 1 });
 }
 
 /* ───── işçi ───── */

@@ -5,10 +5,12 @@
 import { newPose, drawSprite, paintDirect, prebake, lodForScale, type Slot, type UnitDef } from './animals/rig';
 import { samplePose } from './animals/motion';
 import { resolveUnit, TROOP_ART_IDS } from './animals/registry';
+import { clampVisualLevel } from './animals/evolution';
 
 export type { AnimalAnim } from './animals/rig';
 import type { AnimalAnim } from './animals/rig';
 export { TROOP_ART_IDS, isKnownTroopArt, type TroopArtId } from './animals/registry';
+export { clampVisualLevel, evolutionUnlocks, evolutionUnlocksBetween, evoTierName, isMajorEvoLevel, EVO_TIER_NAMES, MAX_VISUAL_LEVEL } from './animals/evolution';
 
 export interface SpriteOpts {
   /** Ayakların ortası (piksel) */
@@ -29,6 +31,8 @@ export interface SpriteOpts {
   alpha?: number;
   /** Ölüm ilerlemesi 0..1 (anim='die') */
   die?: number;
+  /** Birliğin KART seviyesi (1–8): görsel evrim kademesini seçer. Verilmezse 1 (taban çizim). Geçersiz değerler 1–8'e sıkıştırılır. */
+  visualLevel?: number;
 }
 
 /** Birliğin göreli boyutu (goblin küçük, golem iri). Sahne çizim yüksekliği = temel yükseklik × animalScale(id). */
@@ -38,7 +42,7 @@ const pose = newPose();
 /** Canvas 2D savaş sprite'ı. Parçalar önbelleğe alınmış bitmap'lerdir; kare başına ≈10 drawImage. */
 export function drawAnimalSprite(ctx: CanvasRenderingContext2D, id: string, o: SpriteOpts): void {
   if (!(o.h > 0)) return;
-  const u = resolveUnit(id), anim = o.anim ?? 'idle', t = o.t ?? 0, atk = o.atk ?? 0, flash = o.flash ?? 0;
+  const u = resolveUnit(id, o.visualLevel), anim = o.anim ?? 'idle', t = o.t ?? 0, atk = o.atk ?? 0, flash = o.flash ?? 0;
   samplePose(u, anim, t, atk, o.die ?? 0, flash, pose);
   drawSprite(ctx, u, pose, { x: o.x, y: o.y, h: o.h, facing: o.facing === -1 ? -1 : 1, team: o.team, flash, alpha: o.alpha ?? 1, t, atk, anim });
 }
@@ -58,32 +62,42 @@ function drawPortrait(ctx: CanvasRenderingContext2D, u: UnitDef, s: number): voi
 }
 
 const urlCache = new Map<string, string>();
+/** Kart/portre data URL'leri için üst sınır (10 birlik × 8 kademe × 2 ≈ 160 olası girdi; en eskiler atılır, <img>'ler kendi kopyasını tutar). */
+const URL_CACHE_MAX = 72;
 function bakeUrl(key: string, size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void): string {
   const hit = urlCache.get(key);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) { urlCache.delete(key); urlCache.set(key, hit); return hit; }
   if (typeof document === 'undefined') return '';
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
   draw(cv.getContext('2d')!, size);
   const url = cv.toDataURL('image/png');
   urlCache.set(key, url);
+  if (urlCache.size > URL_CACHE_MAX) urlCache.delete(urlCache.keys().next().value as string);
   return url;
 }
-/** Kart illüstrasyonu (şeffaf PNG data URL, 256×256). Birlik kareyi ~%90 doldurur, 3/4 öne dönük kahramanca poz. */
-export function getCardArtUrl(id: string): string {
-  const u = resolveUnit(id);
-  return bakeUrl('card:' + u.id, 256, (ctx, s) => drawCard(ctx, u, s));
+/** Kart illüstrasyonu (şeffaf PNG data URL, 256×256). Birlik kareyi ~%90 doldurur, 3/4 öne dönük kahramanca poz. `level`: kart seviyesi (görsel evrim), verilmezse 1. */
+export function getCardArtUrl(id: string, level?: number): string {
+  const u = resolveUnit(id, level);
+  return bakeUrl('card:' + u.id + '@' + (u.lv ?? 1), 256, (ctx, s) => drawCard(ctx, u, s));
 }
-/** Yuvarlak avatar için baş/omuz portresi (şeffaf PNG data URL, 128×128). */
-export function getPortraitUrl(id: string): string {
-  const u = resolveUnit(id);
-  return bakeUrl('portrait:' + u.id, 128, (ctx, s) => drawPortrait(ctx, u, s));
+/** Yuvarlak avatar için baş/omuz portresi (şeffaf PNG data URL, 128×128). `level`: kart seviyesi, verilmezse 1. */
+export function getPortraitUrl(id: string, level?: number): string {
+  const u = resolveUnit(id, level);
+  return bakeUrl('portrait:' + u.id + '@' + (u.lv ?? 1), 128, (ctx, s) => drawPortrait(ctx, u, s));
 }
-/** Önceden hazırlama: kart + portre + sprite parçaları küçük dilimlerle üretilir (ana iş parçacığını bloklamaz). */
-export function initAnimalArt(onProgress?: (p: number) => void): void {
+/**
+ * Önceden hazırlama: kart + portre + sprite parçaları küçük dilimlerle üretilir (ana iş parçacığını bloklamaz).
+ * `levels` (kart kimliği → kart seviyesi): yalnızca oyuncunun gerçekten sahip olduğu seviyeler hazırlanır; verilmezse hepsi seviye 1.
+ * Diğer kademeler ilk çizimde tembelce üretilir (bellek bütçesi için bkz. rig.ts).
+ */
+export function initAnimalArt(onProgress?: (p: number) => void, levels?: Readonly<Record<string, number>>): void {
   if (typeof document === 'undefined') { onProgress?.(1); return; }
   const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, lod = lodForScale(0.8 * dpr);
   const jobs: Array<() => void> = [];
-  for (const id of TROOP_ART_IDS) { jobs.push(() => { getCardArtUrl(id); }); jobs.push(() => { getPortraitUrl(id); }); jobs.push(() => prebake(resolveUnit(id), lod)); }
+  for (const id of TROOP_ART_IDS) {
+    const lv = clampVisualLevel(levels?.[id]);
+    jobs.push(() => { getCardArtUrl(id, lv); }); jobs.push(() => { getPortraitUrl(id, lv); }); jobs.push(() => prebake(resolveUnit(id, lv), lod));
+  }
   let i = 0;
   const step = (): void => {
     const t0 = performance.now();

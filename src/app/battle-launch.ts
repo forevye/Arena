@@ -11,6 +11,7 @@ import { RaidView } from '../battle/RaidView';
 import { isDebug, type BattleViewOpts } from '../battle/hud';
 import { arenaProblem, arenaSetup, defenseSetup, pickBot, raidProblem, raidSetup, type Problem } from '../battle/setup';
 import { createSettlement } from '../battle/settle';
+import { selectedHero } from '../../shared/liveops/heroes';
 import { botFarm, botSide, createArenaSim, createRaidSim, SIM_IS_MOCK } from '../battle/sim-source';
 
 interface Screen { el: HTMLElement; start(): void; destroy(): void }
@@ -41,9 +42,9 @@ function viewOpts(): Omit<BattleViewOpts, 'onEnd'> {
   return { quality: s.quality, reducedMotion: s.reducedMotion, mock: SIM_IS_MOCK };
 }
 
-function launch(create: (onEnd: (r: BattleResult) => void) => Screen, target?: { id: string; power: number }): boolean {
+function launch(create: (onEnd: (r: BattleResult) => void) => Screen, target?: { id: string; power: number }, hero?: string | null): boolean {
   persistNow(); // savaş öncesi kayıt
-  const settle = createSettlement(target);
+  const settle = createSettlement(target, { hero });
   let view: Screen | null = null;
   let layer: { close(): void } | null = null;
   let finished = false;
@@ -101,7 +102,7 @@ function startRaid(opponent?: BotFarmSave): boolean {
       lootPreview: destruction => raidLoot(getSave(), opponent, destruction, now()),
       repeat: (s.raid.cooldowns[opponent.id] ?? 0) > now(),
     });
-  }, { id: opponent.id, power: opponent.power });
+  }, { id: opponent.id, power: opponent.power }, selectedHero(s)?.id ?? null);
 }
 
 function startDefense(): void {
