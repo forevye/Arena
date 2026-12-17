@@ -1,0 +1,17 @@
+== tsc (tsconfig.json) ==
+temiz
+
+== tsc (tests/tsconfig.json) ==
+tests/farmview.test.ts(148,28): error TS2769: No overload matches this call.
+tests/rules.test.ts(222,33): error TS2769: No overload matches this call.
+
+== testler (tsx tests/run.ts) ==
+# tests 394
+# suites 0
+# pass 394
+# fail 0
+# cancelled 0
+# skipped 0
+
+== esbuild paket (vite build yerine) ==
+esbuild --bundle --minify --format=esm src/main.ts: uyarısız, başarılı (742 KB)
