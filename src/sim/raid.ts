@@ -1,15 +1,17 @@
 // Saf, tohumlu, deterministik hisar baskını simülasyonu (16×16). Sözleşme: ./types.ts (RaidSim).
-import { ARENA, BUILDING_MAP, CARD_MAP, MAX_TROOPS, RAID, isSpell, isTroop, spellDef, troopDef } from '../../shared/rules/data';
+import { ARENA, BUILDING_MAP, CARD_MAP, DEFENSE_RULES, MAX_TROOPS, RAID, isSpell, isTroop, spellDef, troopDef } from '../../shared/rules/data';
 import { ReserveTracker, armyTotal } from '../../shared/rules/army';
+import { spellValue } from '../../shared/rules/cards';
 import { footprint, levelDef } from '../../shared/rules/farm';
+import { heroBattle } from '../../shared/liveops/heroes';
 import { hashStr, mulberry32, rngRange } from '../../shared/rng';
-import type { BattleResult } from '../../shared/types';
+import type { BattleResult, BuildingLevelDef, DefenseReport, DefenseRule } from '../../shared/types';
 import { botProfile } from './bots';
 import {
-  DT, castSpell, damageUnit, dist, living, makeUnit, moveSpeed, separate, strike, tickShots, tickZones, upkeep,
+  DT, castSpellDef, damageUnit, dist, living, makeUnit, moveSpeed, separate, strike, tickShots, tickZones, upkeep,
   type Point, type Shot, type Unit, type World, type Zone,
 } from './units';
-import type { PlayCheck, RaidBuilding, RaidEvent, RaidSetup, RaidSim, Team } from './types';
+import type { HeroInfo, PlayCheck, RaidBuilding, RaidEvent, RaidSetup, RaidSim, Team } from './types';
 
 type Building = RaidBuilding & { cd: number; frozenT: number };
 interface Nav { version: number; target: Building | null; path: number[] }
@@ -29,6 +31,11 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
   }
   if (armyTotal(attacker.reserve) > MAX_TROOPS) throw new Error(`Rezerv en fazla ${MAX_TROOPS} birlik olabilir.`);
   for (const id of attacker.spells) if (!Object.hasOwn(CARD_MAP, id) || !isSpell(CARD_MAP[id])) throw new Error('Bilinmeyen büyü: ' + id);
+
+  // Kahraman yalnızca baskında (saldıran oyuncu) geçerlidir; bilinmeyen kimlik geçersiz kurulumdur.
+  const hero = attacker.hero && mode === 'raid' ? heroBattle(attacker.hero.id, attacker.hero.level) : null;
+  if (attacker.hero && !heroBattle(attacker.hero.id, attacker.hero.level)) throw new Error('Bilinmeyen kahraman: ' + attacker.hero.id);
+  let heroLeft = 0, heroCasts = 0;
 
   const buildings: Building[] = setup.buildings.map(b => {
     if (!Object.hasOwn(BUILDING_MAP, b.kind)) throw new Error('Bilinmeyen yapı: ' + b.kind);
@@ -50,13 +57,23 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
   let result: BattleResult | null = null;
   const total = buildings.reduce((s, b) => s + (b.kind === 'fence' ? 0 : b.maxHp), 0);   // duvarlar sayılmaz (K4)
   const stats = { cardsPlayed: 0, animalsDeployed: 0, animalsLost: 0, spellsCast: 0, damage: 0, towersDestroyed: 0, towersLost: 0, energySpent: 0 };
+  /** Baskında ölen saldıran birlikler (kart başına): eğitilmiş orduyu eksiltir. */
+  const losses: Record<string, number> = {};
+  /** Savunma yapılarının savaş dökümü (savaş raporu). */
+  const defStats = new Map<string, { shots: number; damage: number; kills: number; slowed: number; healed: number }>();
+  for (const b of buildings) if (DEFENSE_RULES[b.kind]) defStats.set(b.id, { shots: 0, damage: 0, kills: 0, slowed: 0, healed: 0 });
   const destruction = (): number => (total ? Math.floor(100 * razed / total) : 0);
   const loot = (): number => (mode === 'defense' ? 0 : Math.round(setup.lootable * RAID.lootPct * destruction() / 100));
 
   function finish(reason: string): void {
     if (result) return;
+    const defenses: DefenseReport[] = buildings.filter(b => defStats.has(b.id)).map(b => {
+      const d = defStats.get(b.id)!;
+      return { id: b.id, kind: b.kind, level: b.level, shots: d.shots, damage: Math.round(d.damage), kills: d.kills, slowed: d.slowed, healed: Math.round(d.healed), destroyed: b.destroyed };
+    });
     result = {
       mode, outcome: stars ? 'win' : 'lose', stars, destruction: destruction(), loot: loot(), durationSec: Math.round(time), reason,
+      ...(mode === 'raid' ? { losses: { ...losses } } : {}), ...(defenses.length ? { defenses } : {}),
       opponent: { name: setup.opponent.name, avatar: profile.avatar, isBot: true, botId: profile.id, level: setup.opponent.level, trophies: setup.opponent.trophies },
       stats: { ...stats, damage: Math.round(stats.damage), towersDestroyed: side ? 0 : towersDown, towersLost: side ? towersDown : 0 },
       yourTowers: side ? towersDown : 0, theirTowers: side ? 0 : towersDown,
@@ -68,7 +85,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     damageUnit(u, dmg);
     events.push({ e: 'hit', team: u.team, x: u.x, y: u.y, dmg: Math.round(dmg), target: 'unit' });
     if (living(u)) return;
-    if (u.team === side) stats.animalsLost++;
+    if (u.team === side) { stats.animalsLost++; if (mode === 'raid') losses[u.card] = (losses[u.card] ?? 0) + 1; }
     events.push({ e: 'death', unit: u.id, card: u.card, team: u.team, x: u.x, y: u.y });
   }
   function hurtBuilding(b: Building, dmg: number): void {
@@ -80,7 +97,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     b.hp = 0; b.destroyed = true; b.atk = 0;
     occupy(b, null); version++;
     events.push({ e: 'buildingDown', id: b.id, kind: b.kind });
-    if (b.kind === 'tower') towersDown++;
+    if (DEFENSE_RULES[b.kind]) towersDown++;   // savunma yapıları (kule, okçu, havan, sunak) "kule" sayılır
     if (b.kind !== 'fence') razed += b.maxHp;
     const pct = destruction();
     const n = (pct >= RAID.starPct ? 1 : 0) + (buildings.some(o => o.kind === 'barn' && o.destroyed) ? 1 : 0) + (pct === 100 ? 1 : 0);
@@ -141,7 +158,7 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
   function plan(u: Unit): Nav {
     const d = troopDef(u.card);
     const standing = buildings.filter(b => !b.destroyed && b.kind !== 'fence');
-    const liked = standing.filter(b => d.raidTarget === 'defense' ? b.kind === 'tower'
+    const liked = standing.filter(b => d.raidTarget === 'defense' ? !!DEFENSE_RULES[b.kind]
       : d.raidTarget === 'resource' && (b.kind === 'goldfield' || b.kind === 'storage' || b.kind === 'lab'));
     const goals = (liked.length ? liked : standing).sort((a, b) => (a.id < b.id ? -1 : 1));
     if (!goals.length) return { version, target: null, path: [] };
@@ -265,6 +282,10 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     if (!res.ok) return res;
     tracker.spawn(card);
     const u = makeUnit(seq++, side, card, levelFor(card), x, y);
+    if (hero) {                                                        // kahraman pasifi: indirilen her birliğe uygulanır
+      u.maxHp = Math.round(u.maxHp * hero.hpMult); u.hp = u.maxHp;
+      if (hero.dmgMult !== 1) u.dmgMult = hero.dmgMult;
+    }
     units.push(u);
     stats.animalsDeployed++; stats.cardsPlayed++;
     events.push({ e: 'deploy', unit: u.id, card, team: u.team, x, y });
@@ -274,11 +295,32 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     const res = checkCast(card, x, y);
     if (!res.ok) return res;
     spellsLeft[card]--; stats.spellsCast++; stats.cardsPlayed++;
-    const { fx, radius } = spellDef(card).spell;
+    const def = spellDef(card), { fx, radius } = def.spell;
     events.push({ e: 'spell', card, fx, team: side, x, y, radius });
-    castSpell(world, side, card, levelFor(card), x, y);
+    const bonus = hero && fx !== 'haste' ? hero.spellMult : 1;
+    castSpellDef(world, side, def.spell, Math.round(spellValue(def, levelFor(card)) * bonus), x, y);
     return res;
   }
+
+  /** Kahraman etkin yeteneği: kart değildir, hak sayısı yoktur; bekleme süresiyle yeniden kullanılır. */
+  function checkHero(x: number, y: number): PlayCheck {
+    if (!hero || mode !== 'raid') return { ok: false, reason: 'Savaşta kahraman yok.' };
+    if (result) return { ok: false, reason: 'Savaş bitti.' };
+    if (heroLeft > 1e-9) return { ok: false, reason: `${hero.name} hazır değil (${Math.ceil(heroLeft)} sn).` };
+    return inside(x, y) ? { ok: true } : { ok: false, reason: 'Alanın dışı.' };
+  }
+  function doHero(x: number, y: number): PlayCheck {
+    const res = checkHero(x, y);
+    if (!res.ok || !hero) return res;
+    heroLeft = hero.cooldown; heroCasts++;
+    events.push({ e: 'spell', card: 'hero:' + hero.id, fx: hero.spell.fx, team: side, x, y, radius: hero.spell.radius });
+    castSpellDef(world, side, hero.spell, hero.value, x, y);
+    return res;
+  }
+  const heroInfo = (): HeroInfo | null => (hero ? {
+    id: hero.id, name: hero.name, level: hero.level, fx: hero.spell.fx, radius: hero.spell.radius, cooldown: hero.cooldown,
+    left: heroLeft, ready: heroLeft <= 1e-9 && !result, casts: heroCasts,
+  } : null);
 
   // Savunma testi: saldıran bot birliklerini tek kenardan indirir, sonra büyülerini kullanır.
   const ai = mulberry32((setup.seed ^ hashStr('attack')) >>> 0);
@@ -299,32 +341,99 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
       const fx = spellDef(id).spell.fx;
       const hurting = fx === 'lightning' || fx === 'poison' || fx === 'freeze';
       const unit = hurting ? undefined : units.find(u => living(u) && (fx !== 'heal' || u.hp < u.maxHp * 0.6));
-      const tower = hurting ? buildings.find(b => !b.destroyed && b.kind === 'tower') : undefined;
+      const tower = hurting ? buildings.find(b => !b.destroyed && !!DEFENSE_RULES[b.kind]) : undefined;
       const at = unit ?? (tower && { x: tower.x + tower.w / 2, y: tower.y + tower.d / 2 });
       if (at && doCast(id, at.x, at.y).ok) return;
     }
   }
 
+  /** Savunma yapısının verdiği hasarı kayda geçirerek saldırgana uygular (savaş raporu için). */
+  function hurtBy(t: Building, u: Unit, dmg: number): void {
+    if (!living(u) || result) return;
+    const d = defStats.get(t.id);
+    const before = u.hp + u.shield;
+    hurtUnit(u, dmg);
+    if (!d) return;
+    d.damage += Math.max(0, before - (u.hp + u.shield));
+    if (!living(u)) d.kills++;
+  }
+  /** Alan hasarı: merkeze `splash` (+ birlik yarıçapı) mesafedeki tüm saldırganlar `dmg` alır. */
+  const inBlast = (o: Unit, p: Point, splash: number): boolean => o.team === side && living(o) && dist(o, p) <= splash + o.radius;
+
+  /**
+   * Savunma sınıfları (kurallar game_balance.json `defense` + seviye alanları; hepsi deterministik, eşitlikte küçük id):
+   *  - nearest (tek hedef): menzildeki en yakın saldırgana top atar.
+   *  - weakest (uzun menzil): menzildeki canı en az saldırgana ok atar.
+   *  - cluster (alan): minRange..range arasındaki, çevresinde en çok saldırgan bulunan hedefe havan atar; isabet anındaki
+   *    konuma `splash` yarıçaplı alan hasarı verir (hareket eden hedef kaçabilir).
+   *  - aura (destek): menzilde saldırgan varsa hepsini yaralar + yavaşlatır, menzildeki savunma birliklerini iyileştirir.
+   */
+  function fireDefense(t: Building, rule: DefenseRule): void {
+    const spec: BuildingLevelDef = levelDef(t.kind, t.level), from = { x: t.x + t.w / 2, y: t.y + t.d / 2 };
+    const every = spec.atkInterval ?? 1;
+    t.cd = Math.max(0, t.cd - DT);
+    t.atk = t.cd ? 1 - t.cd / every : 0;
+    if (t.frozenT || t.cd || result) return;
+    const range = spec.range ?? 0, minRange = spec.minRange ?? 0, dmg = spec.dmg ?? 0;
+    const inRange = units
+      .filter(u => u.team === side && living(u))
+      .map(u => ({ u, d: dist(from, u) }))
+      .filter(c => c.d <= range && c.d >= minRange);
+    if (!inRange.length) return;
+    const stat = defStats.get(t.id)!;
+    const byId = (a: { u: Unit; d: number }, b: { u: Unit; d: number }): number => a.u.id - b.u.id;
+    const nearest = (a: { u: Unit; d: number }, b: { u: Unit; d: number }): number => a.d - b.d || byId(a, b);
+    const flight = (to: Point, speed: number): number => Math.max(DT, dist(from, to) / speed);
+    const attack = (): void => { t.cd = every; stat.shots++; events.push({ e: 'attack', team: defenders, kind: 'tower', x: from.x, y: from.y, heavy: rule.cls === 'area' }); };
+
+    if (rule.target === 'aura') {
+      attack();
+      for (const c of inRange) {
+        hurtBy(t, c.u, dmg);
+        if (!living(c.u)) continue;
+        c.u.slowT = Math.max(c.u.slowT, spec.slowSec ?? 0); c.u.slowPct = Math.max(c.u.slowPct, spec.slow ?? 0);
+        stat.slowed++;
+      }
+      for (const o of units) {
+        if (o.team !== defenders || !living(o) || o.hp >= o.maxHp || dist(from, o) > range) continue;
+        const add = Math.min(o.maxHp - o.hp, spec.heal ?? 0);
+        o.hp += add; stat.healed += add;
+      }
+      zones.push({ id: seq++, team: defenders, fx: 'freeze', x: from.x, y: from.y, radius: range, age: 0, life: 0.5, value: 0, slow: 0, buildingMult: 1, tick: 0 });
+      return;
+    }
+    if (rule.target === 'cluster') {
+      const splash = spec.splash ?? 0;
+      const crowd = inRange.map(c => ({ ...c, n: units.filter(o => inBlast(o, c.u, splash)).length }));
+      const pick = crowd.sort((a, b) => b.n - a.n || nearest(a, b))[0];
+      const at = { x: pick.u.x, y: pick.u.y };
+      attack();
+      shots.push({ id: seq++, team: defenders, kind: 'cannon', x1: from.x, y1: from.y, x2: at.x, y2: at.y, t: 0, dur: flight(at, ARENA.sideTower.projSpeed * 0.55),
+        hit: () => {
+          if (result) return;
+          zones.push({ id: seq++, team: defenders, fx: 'lightning', x: at.x, y: at.y, radius: splash, age: 0, life: 0.35, value: 0, slow: 0, buildingMult: 1, tick: 0 });
+          for (const o of units) if (inBlast(o, at, splash)) hurtBy(t, o, dmg);
+        } });
+      return;
+    }
+    const foe = (rule.target === 'weakest' ? inRange.sort((a, b) => a.u.hp - b.u.hp || nearest(a, b)) : inRange.sort(nearest))[0].u;
+    attack();
+    const weakest = rule.target === 'weakest';
+    shots.push({ id: seq++, team: defenders, kind: weakest ? 'arrow' : 'cannon', x1: from.x, y1: from.y, x2: foe.x, y2: foe.y, t: 0,
+      dur: flight(foe, ARENA.sideTower.projSpeed * (weakest ? 1.4 : 1)), hit: () => hurtBy(t, foe, dmg) });
+  }
+
   function tick(): void {
     time += DT;
+    if (heroLeft > 0) heroLeft = Math.max(0, heroLeft - DT);
     if (mode === 'defense') botAttack();
     tickZones(world);
     for (const u of units) if (!result && upkeep(u, units)) { if (u.team === side) act(u); else actGarrison(u); }
     separate(units, (x, y) => x >= 0 && x <= W && y >= 0 && y <= H && !grid[cellOf(x, y)]);
     for (const t of buildings) {
       t.hitFlash = Math.max(0, t.hitFlash - DT); t.frozenT = Math.max(0, t.frozenT - DT);
-      if (t.kind !== 'tower' || t.destroyed || t.level < 1) continue;
-      const spec = levelDef('tower', t.level), from = { x: t.x + t.w / 2, y: t.y + t.d / 2 };
-      const every = spec.atkInterval ?? 1;
-      t.cd = Math.max(0, t.cd - DT);
-      t.atk = t.cd ? 1 - t.cd / every : 0;
-      if (t.frozenT || t.cd || result) continue;
-      const foe = units.filter(u => u.team === side && living(u) && dist(from, u) <= (spec.range ?? 0)).sort((a, b) => dist(from, a) - dist(from, b))[0];
-      if (!foe) continue;
-      t.cd = every;
-      events.push({ e: 'attack', team: defenders, kind: 'tower', x: from.x, y: from.y, heavy: false });
-      shots.push({ id: seq++, team: defenders, kind: 'cannon', x1: from.x, y1: from.y, x2: foe.x, y2: foe.y, t: 0,
-        dur: Math.max(DT, dist(from, foe) / ARENA.sideTower.projSpeed), hit: () => hurtUnit(foe, spec.dmg ?? 0) });
+      const rule = DEFENSE_RULES[t.kind];
+      if (rule && !t.destroyed && t.level >= 1) fireDefense(t, rule);
     }
     tickShots(shots);
     for (let i = units.length - 1; i >= 0; i--) if (units[i].deadT >= 1) { navs.delete(units[i].id); units.splice(i, 1); }
@@ -353,6 +462,9 @@ export function createRaidSim(setup: RaidSetup): RaidSim {
     deploy: (c, x, y) => (mode === 'defense' ? botOnly : doDeploy(c, x, y)),
     canCast: (c, x, y) => (mode === 'defense' ? botOnly : checkCast(c, x, y)),
     cast: (c, x, y) => (mode === 'defense' ? botOnly : doCast(c, x, y)),
+    get hero() { return heroInfo(); },
+    canCastHero: (x, y) => checkHero(x, y),
+    castHero: (x, y) => doHero(x, y),
     drainEvents() { const out = events; events = []; return out; },
     endNow() { finish('Savaşı bitirdin'); },
     result: () => result,

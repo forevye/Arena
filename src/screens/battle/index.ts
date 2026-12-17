@@ -192,7 +192,9 @@ function shortcuts(s: SaveData, t: number): HTMLElement {
   return h('section', { class: 'bt-shorts' },
     shortcut('daily', 'Günlük Ödül', d.canClaim ? 'Hazır!' : `Seri ${d.streak}`, 'daily', d.canClaim),
     shortcut('quest', 'Görevler', claimable ? `${claimable} ödül hazır` : `${claimed}/${q.length} tamam`, 'quests', claimable > 0),
-    shortcut('achievement', 'Başarımlar', `${a.filter(x => x.done).length}/${a.length}`, 'achievements', false));
+    shortcut('achievement', 'Başarımlar', `${a.filter(x => x.done).length}/${a.length}`, 'achievements', false),
+    // Dünya haritası: rakip araziler ve BOT üsleri (Savaş'ın içinde; alt gezinmede ayrı sekme değildir).
+    shell.hasOpener('worldMap') ? shortcut('target', 'Harita', 'Rakip araziler', 'worldMap', false) : null);
 }
 
 function statsRow(s: SaveData): HTMLElement {

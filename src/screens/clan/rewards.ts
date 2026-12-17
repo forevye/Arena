@@ -14,6 +14,8 @@ import { B, CHEST_MAP } from '../../../shared/rules/data';
 import { chestReady, claimDaily, claimFreeChest, claimQuest, dailyStatus, freeChestReady, openChest, type RewardSpec } from '../../../shared/rules/progress';
 import type { ChestType, SaveData } from '../../../shared/types';
 import { sxBar, sxBtn, sxCountdown, sxEmpty, sxPanelWith, sxTag } from '../profile/sx';
+import { dailyQuestViews } from '../../../shared/liveops/quests';
+import { livePanels } from './live-panels';
 
 export interface RewardsView { el: HTMLElement; refresh(): void }
 
@@ -27,6 +29,9 @@ function rewardChips(spec: RewardSpec): HTMLElement[] {
   const chip = (ic: IconName, text: string): HTMLElement => h('span', { class: 'sx-chip sx-chip--sm' }, icon(ic), h('b', { class: 'num' }, text));
   if (spec.gold) out.push(chip('gold', '+' + fmtNum(spec.gold)));
   if (spec.gems) out.push(chip('gem', '+' + fmtNum(spec.gems)));
+  const x = spec as { essence?: number; xp?: number };
+  if (x.essence) out.push(h('span', { class: 'sx-chip sx-chip--sm' }, h('b', { class: 'num' }, '+' + fmtNum(x.essence) + ' öz')));
+  if (x.xp) out.push(h('span', { class: 'sx-chip sx-chip--sm' }, h('b', { class: 'num' }, '+' + fmtNum(x.xp) + ' XP')));
   if (spec.chest) out.push(h('span', { class: 'sx-chip sx-chip--sm' }, chestImg(spec.chest, false, 'sx-chip-img'), h('b', null, chestName(spec.chest))));
   return out;
 }
@@ -96,16 +101,15 @@ export function rewardsView(): RewardsView {
   };
 
   const questsPanel = (s: SaveData): HTMLElement => {
-    const rows = s.quests.list.map(q => {
-      const def = B.quests.find(x => x.id === q.id); if (!def) return null;
-      const done = q.progress >= def.goal;
-      const shown = Math.min(q.progress, def.goal);
+    const rows = dailyQuestViews(s).map(q => {
+      const done = q.done;
+      const shown = q.progress;
       return h('div', { class: `sx-quest ${q.claimed ? 'is-claimed' : done ? 'is-done' : ''}` },
         h('div', { class: 'sx-grow' },
-          h('b', { class: 'sx-line-title' }, def.name),
-          h('small', { class: 'sx-line-sub' }, def.desc),
-          sxBar(shown / def.goal, `${fmtNum(shown)}/${fmtNum(def.goal)}`, done ? 'gold' : 'violet'),
-          h('div', { class: 'sx-chips' }, ...rewardChips(def.reward as RewardSpec))),
+          h('b', { class: 'sx-line-title' }, q.name),
+          h('small', { class: 'sx-line-sub' }, q.desc),
+          sxBar(shown / q.goal, `${fmtNum(shown)}/${fmtNum(q.goal)}`, done ? 'gold' : 'violet'),
+          h('div', { class: 'sx-chips' }, ...rewardChips(q.reward as RewardSpec))),
         q.claimed ? sxTag('ALINDI', 'ok') : sxBtn('Ödülü Al', {
           tone: 'gold', small: true, disabled: !done,
           onClick: () => {
@@ -113,13 +117,13 @@ export function rewardsView(): RewardsView {
             if (r.ok) { sfx('coin'); shell.toast('Görev ödülü alındı.', 'ok'); } else shell.toast(r.reason ?? 'Henüz tamamlanmadı.', 'warn');
           },
         }));
-    }).filter((x): x is HTMLDivElement => x !== null);
+    });
     return sxPanelWith({ title: 'Günlük Görevler', aside: 'Her gün yenilenir' }, rows.length ? h('div', { class: 'sx-list' }, ...rows) : sxEmpty('Bugünün görevleri hazırlanıyor.'));
   };
 
   function refresh(): void {
     const s = getSave(), t = now();
-    el.replaceChildren(dailyPanel(s, t), freePanel(s, t), chestsPanel(s, t), questsPanel(s));
+    el.replaceChildren(dailyPanel(s, t), freePanel(s, t), chestsPanel(s, t), questsPanel(s), ...livePanels(s, t, refresh));
   }
   refresh();
   return { el, refresh };

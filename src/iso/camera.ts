@@ -29,6 +29,12 @@ export class IsoCamera {
   project(x: number, y: number, z = 0): Pt {
     return { x: this.ox + (x * this.c - y * this.s) * this.scale, y: this.oy + (x * this.s + y * this.c) * this.scale * this.se - z * this.scale * this.ce };
   }
+  /** Dünya orijinini (wx, wy) noktasına taşıyan kamera kopyası: o noktadan başlayan bir ızgara yerel koordinatlarla çizilebilir. */
+  shifted(wx: number, wy: number): IsoCamera {
+    const k = this.clone(), p = this.project(wx, wy, 0);
+    k.ox = p.x; k.oy = p.y;
+    return k;
+  }
   /** Ekran noktasını z yüksekliğindeki yatay düzleme geri çevirir. */
   unproject(sx: number, sy: number, z = 0): Pt {
     const rx = (sx - this.ox) / this.scale;

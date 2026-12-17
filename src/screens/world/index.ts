@@ -2,27 +2,28 @@
 // Sahibi: HESAP 06. Veri: shared/world (Hesap 05). Saf mantık: ./layout, çizim: ./draw.
 // Not: bu dosyada geçici `shell.goto('world')` YOKTUR; denemek için konsolda `shell.goto('world')` yeterlidir.
 import { shell, type Unmount } from '../../app/shell';
-import { haptic, sfx } from '../../app/audio';
-import { getSave, now, subscribe, update } from '../../app/store';
+import { getSave, now, subscribe } from '../../app/store';
 import { onTick } from '../../app/ticker';
 import { h, loop, fitCanvas, clear } from '../../ui/dom';
-import { btn, botTag, icon, setDisabled } from '../../ui/widgets';
-import { fmtDur, fmtNum } from '../../ui/format';
-import { avatarUrl } from '../../art';
-import { raidProblem } from '../../battle/setup';
-import { canAttack, canClaimLand, claimLand, developLand, LAND_DEVELOPMENTS, protectionLeftMs, recordAttack, worldPlotsAround } from '../../../shared/world';
-import type { LandDevelopment, WorldPlot } from '../../../shared/contract/v3';
+import { btn, icon } from '../../ui/widgets';
+import { fmtDur } from '../../ui/format';
+import { nearestBuyableLand, plotCoord, protectionLeftMs, worldPlotsAround } from '../../../shared/world';
 import { drawWorld } from './draw';
 import {
-  SCALE_DEFAULT, TAP_SLOP, ZOOM_STEP, applyView, canShowAttack, centerOn, clampView, createDisposer, hitPlot, makeWorldCamera,
-  panBy, pinchOf, pinchStep, placePlots, plotRect, rectCenter, plotBadge, rebuildLeftMs, visiblePlots, wheelFactor, worldCoordToGrid, zoomAt,
+  SCALE_DEFAULT, TAP_SLOP, ZOOM_STEP, applyView, centerOn, clampView, createDisposer, hitPlot, makeWorldCamera,
+  panBy, pinchOf, pinchStep, placePlots, plotRect, rectCenter, visiblePlots, wheelFactor, worldCoordToGrid, zoomAt,
   type Bounds, type Disposer, type Placed, type PinchState, type View,
 } from './layout';
+import { attackPlot, buyPlot, inspectPlot, openLandDevelopment } from './plot-actions';
+import { buyableMap } from './plot-model';
+import { createPlotPanel } from './plot-panel';
 
 const PLOT_REFRESH_TICKS = 4;   // harita verisi kaç saniyede bir yeniden okunur (ayrıca kayıt değişince)
 
 export function register(): void {
   shell.register('world', mount);
+  // Harita, Savaş'ın parçasıdır: Savaş ekranındaki kısayol bu pencereyi açar (alt gezinmede Savaş vurgulu kalır).
+  shell.registerOpener('worldMap', () => shell.goto('world'));
 }
 
 function mount(root: HTMLElement): Unmount {
@@ -39,6 +40,8 @@ function mount(root: HTMLElement): Unmount {
   let view: View = { scale: SCALE_DEFAULT, cx: 0, cy: 0 };
   let size = { w: 320, h: 480 };
   let dirty = true, firstLayout = true, selectedId: string | null = null, tickN = 0, frame = 0;
+  let buyable = buyableMap(getSave());
+  const flashes: { id: string; born: number }[] = [];
 
   /* ── Arayüz iskeleti ── */
   const canvas = h('canvas', { class: 'wd-canvas', tabindex: '0', 'aria-label': 'Dünya haritası' });
@@ -60,6 +63,7 @@ function mount(root: HTMLElement): Unmount {
     const gx = worldCoordToGrid(view.cx), gy = worldCoordToGrid(view.cy);
     if (!force && Number.isFinite(loadedGX) && Math.abs(gx - loadedGX) < 5 && Math.abs(gy - loadedGY) < 5) return;
     const list = worldPlotsAround(getSave(), now(), gx, gy, 12);
+    buyable = buyableMap(getSave());
     placed = placePlots(list);
     byId = new Map(placed.map(p => [p.plot.id, p]));
     loadedGX = gx; loadedGY = gy;
@@ -162,112 +166,35 @@ function mount(root: HTMLElement): Unmount {
     renderCard(true); dirty = true;
   }
 
-  /* ── Seçili parsel kartı ── */
-  let cardRefresh: (() => void) | null = null;
+  /* ── Seçili parsel kartı (Üs ekranıyla ORTAK: plot-panel.ts) ── */
+  const panel = createPlotPanel({
+    close: () => { selectedId = null; renderCard(false); dirty = true; },
+    buy: pl => {
+      const r = buyPlot(pl.id);
+      if (r.ok) { flashes.push({ id: pl.id, born: performance.now() }); refreshPlots(true); }
+      return r;
+    },
+    develop: pl => openLandDevelopment(pl.id, () => refreshPlots(true)),
+    inspect: inspectPlot,
+    attack: pl => attackPlot(pl),
+    home: () => shell.goto('farm'),
+    goBuyable: pl => {
+      const id = nearestBuyableLand(getSave(), pl.gx, pl.gy), co = id ? plotCoord(id) : null;
+      if (!id || !co) { shell.toast('Satın alınabilir arsa bulunamadı.', 'warn'); return; }
+      const c = rectCenter(plotRect(co.gx, co.gy));
+      view = centerOn(view, c.x, c.y, bounds);
+      refreshPlots(true);
+      if (byId.has(id)) selectedId = id;
+      renderCard(true); dirty = true;
+    },
+  });
+  let cardMounted = false;
   function renderCard(animate: boolean): void {
     const p = selectedId ? byId.get(selectedId) : undefined;
-    cardRefresh = null;
-    if (!p) { clear(cardHost); return; }
-    const pl = p.plot;
-    const head = h('div', { class: 'wd-card-head' },
-      pl.kind === 'bot' && pl.farm ? h('img', { class: 'wd-av', alt: '', draggable: 'false', src: avatarUrl(pl.farm.avatar) }) : h('span', { class: 'wd-av wd-av-ph' }, pl.kind === 'me' ? icon('crown') : icon('lock')),
-      h('div', { class: 'wd-card-who' },
-        h('b', { class: 'wd-name' }, pl.name || (pl.kind === 'empty' ? 'Boş arazi' : 'İsimsiz')),
-        h('div', { class: 'wd-tags' }, pl.kind === 'bot' ? botTag() : null, pl.kind === 'me' ? h('span', { class: 'wd-me-tag' }, 'SEN') : null,
-          pl.kind !== 'empty' ? h('span', { class: 'wd-stat' }, `Sv ${pl.level}`) : null,
-          pl.kind !== 'empty' ? h('span', { class: 'wd-stat' }, icon('trophy'), fmtNum(pl.trophies)) : null)),
-      btn(icon('close'), { kind: 'wood', size: 'sm', round: true, class: 'wd-x', onClick: () => { selectedId = null; renderCard(false); dirty = true; } }));
-    const note = h('div', { class: 'wd-note' });
-    const actions = h('div', { class: 'wd-actions' });
-    let attack: HTMLButtonElement | null = null;
-    if (pl.kind === 'empty') {
-      const claim = canClaimLand(getSave(), pl.id);
-      note.textContent = claim.cost !== undefined ? (claim.ok ? `Bu boş araziyi ${fmtNum(claim.cost)} altına satın alabilirsin.` : claim.reason ?? 'Arazi satın alınamıyor.') : 'Bu arazi boş. Satın almak için kendi toprağına bitişik olmalı.';
-      if (claim.cost !== undefined) {
-        const buy = btn([icon('gold'), 'ARAZİYİ SATIN AL'], { kind: 'yellow', class: 'wd-act', onClick: () => buyLand(pl.id) });
-        buy.disabled = !claim.ok; actions.appendChild(buy);
-      }
-    } else {
-      actions.appendChild(btn('İNCELE', { kind: 'wood', class: 'wd-act', onClick: () => inspect(pl) }));
-      if (pl.kind === 'me') actions.appendChild(btn('ÜSSÜME GİT', { kind: 'yellow', class: 'wd-act', onClick: () => shell.goto('farm') }));
-      if (pl.kind === 'land') {
-        const useName = LAND_DEVELOPMENTS.find(x => x.id === pl.development)?.name;
-        note.textContent = useName ? `Geliştirme: ${useName}` : 'Satın aldığın bu araziyi tarla, mera, atölye, depo veya kasaba alanına dönüştürebilirsin.';
-        if (!pl.development) actions.appendChild(btn('ARAZİYİ GELİŞTİR', { kind: 'yellow', class: 'wd-act', onClick: () => openLandDevelopment(pl.id) }));
-      }
-      if (canShowAttack(pl)) { attack = btn([icon('sword'), 'SALDIR'], { kind: 'red', class: 'wd-act wd-attack', onClick: () => attackPlot(pl.id) }); actions.appendChild(attack); }
-    }
-    const card = h('div', { class: 'wd-card' + (animate ? ' wd-in' : '') }, head, note, actions);
-    clear(cardHost); cardHost.appendChild(card);
-    const refresh = (): void => {
-      const cur = byId.get(pl.id)?.plot;
-      if (!cur || cur.kind === 'empty' || cur.kind === 'land') return;
-      const nowT = now(), left = rebuildLeftMs(cur, nowT);
-      let msg = left > 0 ? `Yeniden inşa ediliyor: ${fmtDur(left / 1000)}` : '';
-      let bad = false;
-      if (attack) {
-        const res = canAttack(getSave(), cur.id, nowT);
-        setDisabled(attack, !res.ok);
-        if (!res.ok) { msg = res.reason ?? msg; bad = true; }
-      }
-      note.textContent = msg; note.classList.toggle('wd-note-bad', bad);
-    };
-    refresh(); cardRefresh = refresh;
-  }
-
-  function openLandDevelopment(id: string): void {
-    const body = h('div', { class: 'wd-inspect wd-development-list' }, h('p', { class: 'wd-hint' }, 'Her parsel yalnızca bir kez geliştirilebilir. Seçimini dikkatli yap; geliştirme ücreti altınla ödenir.'));
-    const sheet = shell.sheet({ title: 'Araziyi geliştir', body, cls: 'wd-dev-sheet' });
-    for (const def of LAND_DEVELOPMENTS) {
-      const button = btn(`${def.icon} ${def.name} · ${fmtNum(def.cost)} altın`, { kind: 'wood', block: true, onClick: () => {
-        let result: { ok: boolean; reason?: string; cost?: number } = { ok: false };
-        update(save => { result = developLand(save, id, def.id as LandDevelopment); });
-        if (!result.ok) { shell.toast(result.reason ?? 'Arazi geliştirilemedi.', 'warn'); return; }
-        sheet.close(); sfx('build'); haptic(14); refreshPlots(true);
-        shell.toast(`${def.name} kuruldu · ${fmtNum(result.cost ?? def.cost)} altın`, 'ok');
-      } });
-      body.appendChild(h('div', { class: 'wd-dev-option' }, h('p', { class: 'wd-hint' }, def.description), button));
-    }
-  }
-
-  function buyLand(id: string): void {
-    const result = update(save => claimLand(save, id));
-    if (!result.ok) { shell.toast(result.reason ?? 'Arazi satın alınamadı.', 'warn'); return; }
-    sfx('build'); haptic(14);
-    refreshPlots(true);
-    shell.toast(`Arazi satın alındı · ${fmtNum(result.cost ?? 0)} altın`, 'ok');
-  }
-  function inspect(pl: WorldPlot): void {
-    const t = now(), left = rebuildLeftMs(pl, t);
-    const row = (k: string, v: string): HTMLElement => h('div', { class: 'wd-row' }, h('span', { class: 'wd-row-k' }, k), h('b', { class: 'wd-row-v' }, v));
-    const rows: HTMLElement[] = pl.kind === 'land' ? [row('Durum', 'Senin ülkenin arazisi'), row('Koordinat', `${pl.gx}, ${pl.gy}`), row('Geliştirme', LAND_DEVELOPMENTS.find(x => x.id === pl.development)?.name ?? 'Boş parsel')] : [row('Seviye', String(pl.level)), row('Kupa', fmtNum(pl.trophies))];
-    if (pl.farm) rows.push(row('Güç', fmtNum(pl.farm.power)));
-    const badge = plotBadge(pl, t);
-    if (pl.kind !== 'land') rows.push(row('Durum', badge === 'rebuilding' ? `Yeniden inşa: ${fmtDur(left / 1000)}` : badge === 'me' ? 'Senin üssün' : 'Saldırıya açık'));
-    shell.modal({
-      title: pl.name,
-      body: h('div', { class: 'wd-inspect' }, h('div', { class: 'wd-tags', style: 'justify-content:center' }, pl.kind === 'bot' ? botTag() : null), ...rows,
-        pl.kind === 'bot' ? h('p', { class: 'wd-hint' }, 'Bu ülke bir BOT\'tur; gerçek oyuncu değildir.') : pl.kind === 'land' ? h('p', { class: 'wd-hint' }, 'Bu parsel senin ülkene ait. Geliştirilmişse etkisi üretim, depolama veya çiftlikte kullanılır. Yeni arazileri bitişik boş alanlardan satın alabilirsin.') : null),
-      actions: [{ label: 'Kapat', kind: 'wood' }],
-    });
-  }
-
-  /** SALDIR: canAttack → raidProblem → startRaid → recordAttack. Hiçbir adım atlanmaz. */
-  function attackPlot(id: string): void {
-    const p = byId.get(id)?.plot;
-    if (!p || !p.farm) { shell.toast('Bu parselde saldırılacak üs yok.', 'warn'); return; }
-    const s = getSave(), t = now();
-    const can = canAttack(s, id, t);
-    if (!can.ok) { shell.toast(can.reason ?? 'Şu an saldıramazsın.', 'warn'); return; }
-    const problem = raidProblem(s);
-    if (problem) {
-      shell.toast(problem.message, 'warn', 2800);
-      if (shell.hasOpener(problem.fix)) shell.open(problem.fix); else shell.goto('cards');
-      return;
-    }
-    if (!shell.hasOpener('startRaid')) { shell.toast('Baskın ekranı henüz bağlı değil.', 'warn'); return; }
-    // Saldırı hakkı yalnızca savaş gerçekten açılırsa düşer.
-    if (shell.open('startRaid', { opponent: p.farm }) === true) update(sv => recordAttack(sv, id, t));
+    if (!p) { if (cardMounted) { clear(cardHost); cardMounted = false; } return; }
+    if (!cardMounted) { cardHost.appendChild(panel.el); cardMounted = true; animate = true; }
+    if (animate) { panel.el.classList.remove('plot-card-in'); void panel.el.offsetWidth; panel.el.classList.add('plot-card-in'); }
+    panel.refresh(p.plot, getSave(), now());
   }
 
   /* ── Döngü ve saatler ── */
@@ -280,7 +207,7 @@ function mount(root: HTMLElement): Unmount {
   };
   d.add(onTick(() => {
     topTick();
-    cardRefresh?.();
+    renderCard(false);   // geri sayım ve altın değişimi; model değişmediyse DOM'a dokunmaz
     if (++tickN % PLOT_REFRESH_TICKS === 0 || !placed.length) refreshPlots(true);
   }));
   d.add(subscribe(() => { topTick(); refreshPlots(true); }));
@@ -291,12 +218,18 @@ function mount(root: HTMLElement): Unmount {
       const reduced = reducedMotion();
       wrap.classList.toggle('wd-reduced', reduced);
       // titreme/dalgalanma yalnızca hareket açıkken sürekli çizdirir; aksi hâlde değişiklik olunca çizilir
+      const clock = performance.now();
+      while (flashes.length && clock - flashes[0].born > 900) flashes.shift();
+      if (flashes.length) dirty = true;                       // parıltı sürerken her kare çizilir
       if (!dirty && reduced) return;
       if (!dirty && ++frame % 3) return;
       dirty = false;
       applyView(cam, view, size.w, size.h);
       const vis = visiblePlots(cam, placed, size.w, size.h);
-      drawWorld(ctx, cam, vis, { w: size.w, h: size.h, t: (performance.now() - started) / 1000, now: now(), reduced, selectedId, protectedMe: protectionLeftMs(getSave(), now()) > 0 });
+      drawWorld(ctx, cam, vis, {
+        w: size.w, h: size.h, t: (clock - started) / 1000, now: now(), reduced, selectedId, protectedMe: protectionLeftMs(getSave(), now()) > 0,
+        buyable, flashes: reduced ? [] : flashes.map(f => ({ id: f.id, age: (clock - f.born) / 1000 })),
+      });
     }));
   } else preparing.firstElementChild!.textContent = 'Harita bu cihazda çizilemiyor.';
 
@@ -304,5 +237,5 @@ function mount(root: HTMLElement): Unmount {
   topTick();
   refreshPlots();
 
-  return () => { pts.clear(); pinch = null; tap = null; cardRefresh = null; d.dispose(); };
+  return () => { pts.clear(); pinch = null; tap = null; d.dispose(); };
 }

@@ -24,9 +24,9 @@ export function safeCard(id: string, o: CardOpts = {}): HTMLElement {
 }
 
 /** Küçük yuvarlak kart görseli (ordu satırı, büyü yuvası). */
-export function thumb(id: string): HTMLElement {
+export function thumb(id: string, level?: number): HTMLElement {
   const def = CARD_MAP[id];
-  return h('span', { class: 'ct-thumb r-' + (def?.rarity ?? 'normal'), 'aria-hidden': 'true' }, h('img', { src: getCardArtUrl(id), alt: '', draggable: 'false' }));
+  return h('span', { class: 'ct-thumb r-' + (def?.rarity ?? 'normal'), 'aria-hidden': 'true' }, h('img', { src: getCardArtUrl(id, level), alt: '', draggable: 'false' }));
 }
 
 /** Parçalı sayaç: `cap` hücre, ilk `value` tanesi dolu. Geçersizse kırmızı, tamsa altın. */

@@ -1,6 +1,9 @@
 // LANETLİ HİSAR EKRANI — tam ekran izometrik hisar + oyun HUD'ı (klasör adı ve `farm` kayıt alanı iç ad olarak kalır).
-// Düzen (portre): sol-üst oyuncu/kupa/inşaatçı, sağ-üst kaynak çubukları, sol-alt SALDIR, sağ-alt MAĞAZA.
-// Dokunma: sürükle = kaydır, iki parmak = yakınlaştır, yapıya dokun = seç (üretim baloncuğuna dokun = topla).
+// Düzen (portre): üstte tek satır kaynaklar (ikon + kısa sayı + "+"), altında küçük çipler; sağda 3 küçük araç;
+// altta kabuğun 5'li gezinmesi (Üs · Birlikler · Savaş · Klan · Mağaza); seçim/arsa/yerleştirme panelleri gezinmenin ÜSTÜNDE.
+// Ana ada (0,0) parseldir; çevresindeki parseller (kilitli / satın alınabilir / senin / rakip) aynı tuvalde görünür ve
+// kamera sınırsız gezilir (`territory.ts`, `territory-draw.ts`). Arsa paneli Dünya haritasıyla ORTAKTIR.
+// Dokunma: sürükle = kaydır, iki parmak = yakınlaştır, yapıya dokun = seç (üretim baloncuğuna dokun = topla), parsele dokun = arsa paneli.
 // Tüm kural işlemleri `shared/rules/farm` üzerinden yapılır; bu dosya yalnızca görünüm ve girdiyi yönetir.
 import { shell } from '../../app/shell';
 import { getRev, getSave, now, on, subscribe, update } from '../../app/store';
@@ -8,17 +11,18 @@ import { resolveQuality } from '../../app/perf';
 import { onTick } from '../../app/ticker';
 import { haptic, sfx } from '../../app/audio';
 import {
-  applyView, buildStatus, clampView, defaultView, depthKey, fitScale, groundPoint, hudModel, panBy,
+  applyView, buildStatus, defaultView, depthKey, fitScale, groundPoint, hudModel, panBy,
   producerBubble, resolveTap, snapPlacement, zoomAt, type View,
 } from '../../app/pure/farmview';
 import { BUILDING_MAP } from '../../../shared/rules/data';
 import {
-  GRID_H, GRID_W, build, buildFencePath, canBuild, canPlace, clearDecor, collect, countKind, decorReward, expandFarm, expansionInfo, farmBounds, findFreeSpot, footprint, barnLevel, levelDef, limitFor,
+  GRID_H, GRID_W, build, buildFencePath, canBuild, canPlace, clearDecor, collect, countKind, decorReward, expandFarm, expansionInfo, farmBounds, findFreeSpot, footprint, barnLevel, type FarmBounds, levelDef, limitFor,
   moveBuilding, placementCells, speedUp, speedUpGems, startUpgrade, stored, totalBuilders, upgradeInfo, isProducer,
 } from '../../../shared/rules/farm';
 import { regionOf } from '../../../shared/rules/cards';
 import type { BuildingInst, BuildingKind, ThemeId } from '../../../shared/types';
-import { ensureExt, type FarmAssetId, type FarmSeason, type WorldStyle } from '../../../shared/contract/v3';
+import { ensureExt, type FarmAssetId, type FarmSeason, type WorldPlot, type WorldStyle } from '../../../shared/contract/v3';
+import { nearestBuyableLand, plotCoord, worldPlotAt } from '../../../shared/world';
 import { FARM_ASSETS, FARM_ASSET_BY_ID, HARVEST_ICONS, HARVEST_NAMES, harvestFarmAsset, storeFarmAsset, buyFarmAsset, placeFarmAsset, moveFarmAsset, checkFarmAssetPlacement, ensureFarmBiomes, castFishingLine, collectFish, SEASON_ICONS, SEASON_NAMES, seasonAt } from '../../../shared/living-world';
 import { IsoCamera, makeFarmCamera } from '../../iso/camera';
 import { groundRect, roundRectPath } from '../../iso/draw';
@@ -32,11 +36,18 @@ import { drawCreature, drawFireflies, drawRangeRing, drawSparks, animalScale } f
 import { lifeIcon, type LifeIconName } from '../../art/life/icons';
 import { drawFarmWildlife } from '../../art/life/wildlife';
 import { drawCrop } from '../../art/garden';
+import { FIELD_BLOCKED_REASON, overlapsFieldZone } from '../../../shared/rules/field-zone';
 import { fieldViews } from '../garden/model';
 import { bar, btn, icon, setBar } from '../../ui/widgets';
 import { fitCanvas, h, loop } from '../../ui/dom';
-import { fmtDur, fmtNum } from '../../ui/format';
+import { fmtDur, fmtNum, fmtShort } from '../../ui/format';
 import { buildingDesc, buildingName, decorName, hisarText } from './hisar-text';
+import { worldTheme } from '../../art/world/theme';
+import { attackPlot, buyPlot, inspectPlot, openLandDevelopment } from '../world/plot-actions';
+import { buyableMap } from '../world/plot-model';
+import { createPlotPanel } from '../world/plot-panel';
+import { clampOpenView, cellId, isAwayFromHome, overviewView, plotCellAt, plotCenter, visibleCells } from './territory';
+import { drawTerritory, type TerritoryState } from './territory-draw';
 
 interface Placement { mode: 'new' | 'move'; kind: BuildingKind; id?: string; x: number; y: number; rot: 0 | 1 }
 interface FenceCell { x: number; y: number }
@@ -46,7 +57,14 @@ interface Float { wx: number; wy: number; wz: number; text: string; color: strin
 interface DecorItem extends SceneryItem { realKind: string }
 
 const TAP_SLOP = 8;
-const BUILDABLE: BuildingKind[] = ['shelter', 'camp', 'goldfield', 'storage', 'lab', 'tower', 'fence'];
+const BUILDABLE: BuildingKind[] = ['shelter', 'camp', 'goldfield', 'storage', 'lab', 'tower', 'archer', 'mortar', 'shrine', 'fence'];
+
+/** Yaşayan arazi tarla bölgesi yapı yerleşimine kapalıdır; yeni HUD ile de eski alan koruması sürer. */
+function canPlaceHere(buildings: readonly BuildingInst[], kind: BuildingKind, x: number, y: number, rot: 0 | 1, ignoreId: string | undefined, bounds: FarmBounds): { ok: boolean; reason?: string } {
+  const f = footprint({ kind, x, y, rot });
+  if (overlapsFieldZone(f.x, f.y, f.w, f.d)) return { ok: false, reason: FIELD_BLOCKED_REASON };
+  return canPlace(buildings, kind, x, y, rot, ignoreId, bounds);
+}
 
 const imgCache = new Map<IconName, HTMLImageElement>();
 /** Tuval üstüne çizilecek ikon görseli (yüklenene kadar null). */
@@ -61,6 +79,8 @@ function iconImg(name: IconName): HTMLImageElement | null {
 }
 
 let openFarmDecorInventory: (() => void) | null = null;
+let openFarmShop: (() => void) | null = null;
+let goFarmHome: (() => void) | null = null;
 
 export function register(): void {
   shell.register('farm', mountFarm);
@@ -68,74 +88,61 @@ export function register(): void {
     if (shell.current !== 'farm') shell.goto('farm');
     openFarmDecorInventory?.();
   });
+  // Alt gezinmedeki "Mağaza": her ekrandan üsse geçip mağaza penceresini açar.
+  shell.registerOpener('farmShop', () => {
+    if (shell.current !== 'farm') shell.goto('farm');
+    openFarmShop?.();
+  });
+  // "Üs" sekmesine üsteyken tekrar dokunmak: kamerayı üsse döndür.
+  shell.registerOpener('farmHome', () => goFarmHome?.());
 }
 
 function mountFarm(root: HTMLElement): () => void {
-  shell.setChrome({ top: false, tabs: false });
+  shell.setChrome({ top: false, tabs: true });   // üst çubuk yok (kendi HUD'ımız var); alt gezinme görünür
 
   /* ───── DOM ───── */
   const canvas = h('canvas', { class: 'farm-canvas', 'aria-label': 'Lanetli Hisar haritası' });
   const ctx = canvas.getContext('2d')!;
 
-  const lvl = h('span', { class: 'fh-lvl-n txt-outline-sm' }, '1');
-  const nameEl = h('b', { class: 'ellipsis' }, '');
-  const xp = bar(0, '', 'blue');
-  const player = h('button', { class: 'fh-player', type: 'button', 'aria-label': 'Profil' },
-    h('span', { class: 'fh-lvl' }, icon('xp', 'fh-lvl-star'), lvl), h('span', { class: 'fh-plate' }, nameEl, xp));
-  player.addEventListener('click', () => { sfx('tap'); shell.goto('profile'); });
+  /* ───── Üst çubuk: oyuncu rozeti + tek satır kaynaklar (ikon + kısa sayı + "+") ───── */
+  const lvl = h('span', { class: 'fh-badge-n txt-outline-sm' }, '1');
+  const badge = h('button', { class: 'fh-badge', type: 'button', 'aria-label': 'Profil' }, h('span', { class: 'fh-badge-in' }, icon('xp', 'fh-lvl-star'), lvl));
+  badge.addEventListener('click', () => { sfx('tap'); shell.goto('profile'); });
 
   const trophyN = h('span', { class: 'num' }, '0');
   const builderN = h('span', { class: 'num' }, '0/0');
   const seasonN = h('span', null, '🌸 İlkbahar');
   const chips = h('div', { class: 'fh-chips' },
-    h('div', { class: 'chip fh-chip' }, icon('trophy'), trophyN),
+    h('div', { class: 'chip fh-chip', title: 'Kupa' }, icon('trophy'), trophyN),
     h('div', { class: 'chip fh-chip', title: 'Boştaki inşaatçı' }, icon('hammer'), builderN),
     h('div', { class: 'chip fh-chip fh-season', title: 'Çiftlik mevsimi' }, seasonN));
 
-  const mkRes = (name: IconName, cls: string): { el: HTMLElement; set(v: number, frac: number, cap?: number): void } => {
+  const mkRes = (name: IconName, cls: string, label: string, plusOpener: string): { el: HTMLElement; set(v: number, frac: number, cap?: number): void } => {
     const fill = h('i'), val = h('span', { class: 'num' }, '0');
-    const el = h('div', { class: 'fh-res ' + cls }, fill, val, icon(name, 'fh-res-ico'));
-    return { el, set(v, frac, cap) { val.textContent = fmtNum(v); fill.style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%'; el.title = cap ? `${fmtNum(v)} / ${fmtNum(cap)}` : ''; } };
+    const el = h('button', { class: 'fh-res ' + cls, type: 'button', 'aria-label': `${label}: daha fazla kazan` },
+      fill, icon(name, 'fh-res-ico'), val, h('span', { class: 'fh-res-plus', 'aria-hidden': 'true' }, '+'));
+    el.addEventListener('click', () => { sfx('tap'); haptic(8); if (shell.hasOpener(plusOpener)) shell.open(plusOpener); });
+    return { el, set(v, frac, cap) { val.textContent = fmtShort(v); fill.style.width = Math.round(Math.max(0, Math.min(1, frac)) * 100) + '%'; el.title = cap ? `${label}: ${fmtNum(v)} / ${fmtNum(cap)}` : `${label}: ${fmtNum(v)}`; } };
   };
-  const rGold = mkRes('gold', 'gold'), rEss = mkRes('essence', 'essence'), rGem = mkRes('gem', 'gem');
-  const resBox = h('div', { class: 'fh-resbox' }, rGold.el, rEss.el, rGem.el);
+  // "+" : altın → Pazar (ürün sat), öz ve mücevher → Görevler/ödüller (sandık, günlük ödül)
+  const rGold = mkRes('gold', 'gold', 'Altın', 'market'), rEss = mkRes('essence', 'essence', 'Öz', 'clanTasks'), rGem = mkRes('gem', 'gem', 'Mücevher', 'clanTasks');
+  const topRow = h('div', { class: 'fh-top' }, badge, rGold.el, rEss.el, rGem.el);
 
-  const questBtn = h('button', { class: 'fh-rbtn', type: 'button', 'aria-label': 'Görevler ve ödüller' }, icon('quest'), h('small', null, 'Görev'));
-  questBtn.addEventListener('click', () => { sfx('tap'); shell.open('clanTasks'); });
-  const cardsBtn = h('button', { class: 'fh-rbtn', type: 'button', 'aria-label': 'Kartlar' }, icon('tab-cards'), h('small', null, 'Kart'));
-  cardsBtn.addEventListener('click', () => { sfx('tap'); shell.goto('cards'); });
-  const railBtn = (ico: LifeIconName, text: string, label: string, opener: string): HTMLButtonElement => {
-    const b = h('button', { class: 'fh-rbtn fh-rbtn-' + ico, type: 'button', 'aria-label': label }, h('span', { class: 'icon', html: lifeIcon(ico), 'aria-hidden': 'true' }), h('small', null, text));
-    b.addEventListener('click', () => { sfx('tap'); haptic(8); shell.open(opener); });
+  /* ───── Sağ araç sütunu: yalnızca 3 küçük düğme (Düzenle · Arazi · Üssüm) ───── */
+  const toolBtn = (cls: string, glyph: HTMLElement | string, text: string, label: string, on: () => void): HTMLButtonElement => {
+    const b = h('button', { class: 'fh-tool ' + cls, type: 'button', 'aria-label': label }, h('span', { class: 'fh-tool-ico', 'aria-hidden': 'true' }, glyph), h('small', null, text));
+    b.addEventListener('click', () => { sfx('tap'); haptic(8); on(); });
     return b;
   };
-  const gardenBtn = railBtn('garden', 'Tarla', 'Tarla', 'garden'), marketBtn = railBtn('market', 'Pazar', 'Pazar', 'market');
-  const decorateBtn = h('button', { class: 'fh-rbtn fh-decor-btn', type: 'button', 'aria-label': 'Çiftlik dekorlarını düzenle' }, h('span', { class: 'icon' }, '🪴'), h('small', null, 'Düzenle'));
-  const themeBtn = h('button', { class: 'fh-rbtn fh-theme-btn', type: 'button', 'aria-label': 'Dünya temasını değiştir' }, h('span', { class: 'icon' }, '🌿'), h('small', null, 'Yaşayan'));
-  decorateBtn.addEventListener('click', () => { sfx('tap'); openDecorInventory(); });
-  themeBtn.addEventListener('click', () => {
-    update(s => { ensureExt(s).world.style = s.ext!.world.style === 'living' ? 'gothic' : 'living'; });
-    sfx('tap'); haptic(10);
-    const living = getSave().ext?.world.style !== 'gothic';
-    themeBtn.querySelector('span')!.textContent = living ? '🌿' : '🌙';
-    themeBtn.querySelector('small')!.textContent = living ? 'Yaşayan' : 'Gotik';
-    shell.toast(living ? 'Yaşayan Dünya etkin.' : 'Gotik Dünya etkin.', 'ok');
-  });
-  const rail = h('div', { class: 'fh-rail' }, questBtn, cardsBtn, gardenBtn, marketBtn, decorateBtn, themeBtn);
+  const decorateBtn = toolBtn('fh-decor-btn', '🪴', 'Düzenle', 'Çiftlik dekorlarını düzenle', () => openDecorInventory());
+  const overviewBtn = toolBtn('fh-over-btn', '🗺️', 'Arazi', 'Çevre arazileri göster veya gizle', () => toggleOverview());
+  const homeBtn = toolBtn('fh-home-btn hidden', icon('crown'), 'Üssüm', 'Üssüme dön', () => goHome());
+  const tools = h('div', { class: 'fh-tools' }, decorateBtn, overviewBtn, homeBtn);
 
-  const bigBtn = (cls: string, ico: IconName, label: string, on: () => void): HTMLButtonElement => {
-    const b = h('button', { class: 'fh-big ' + cls, type: 'button' }, icon(ico, 'fh-big-ico'), h('span', { class: 'txt-outline-sm' }, label));
-    b.addEventListener('click', () => { sfx('tap'); haptic(10); on(); });
-    return b;
-  };
-  const attackBtn = bigBtn('attack', 'sword', 'SALDIR!', () => shell.goto('battle'));
-  const shopBtn = bigBtn('shop', 'shop', 'MAĞAZA', () => openShop());
-  const bottom = h('div', { class: 'fh-bottom' }, attackBtn, shopBtn);
-
+  const plotHost = h('div', { class: 'fh-plot-host hidden' });
   const selBar = h('div', { class: 'fh-sel hidden' });
   const placeBar = h('div', { class: 'fh-place hidden' });
-  const hud = h('div', { class: 'fh' },
-    h('div', { class: 'fh-tl' }, player, chips), resBox, rail, bottom, selBar, placeBar);
+  const hud = h('div', { class: 'fh' }, topRow, chips, tools, plotHost, selBar, placeBar);
   root.append(h('div', { class: 'farm' }, canvas, hud));
 
   /* ───── Durum ───── */
@@ -153,7 +160,7 @@ function mountFarm(root: HTMLElement): () => void {
   const floats: Float[] = [];
   const save0 = getSave();
   update(s => { ensureExt(s); ensureFarmBiomes(s); });
-  const life = new Life({ seed: (save0.raid.seed ^ save0.createdAt) >>> 0, scaleOf: animalScale });
+  const life = new Life({ seed: (save0.raid.seed ^ save0.createdAt) >>> 0, scaleOf: animalScale, levelOf: id => getSave().cards[id]?.lv ?? 1 });
   let theme: ThemeId = 'meadow';
   let worldStyle: WorldStyle = 'living';
   let season: FarmSeason = 'spring';
@@ -162,6 +169,77 @@ function mountFarm(root: HTMLElement): () => void {
   let lowTier = false;
   let backdrop: HTMLCanvasElement | null = null, backdropKey = '';
   let groundC: HTMLCanvasElement | null = null, groundKey = '';
+
+  /* ───── Arsa katmanı: çevre parseller, serbest kamera, ortak arsa paneli ───── */
+  let selPlot: string | null = null;
+  let plots: WorldPlot[] = [], plotsKey = '';
+  let buyable = buyableMap(getSave()), buyableRev = getRev();
+  const buyFlashes: { id: string; born: number }[] = [];
+  let tween: { from: View; to: View; t0: number; dur: number } | null = null;
+  const bounds0 = (): FarmBounds => farmBounds(getSave().farm.areaLevel);
+
+  const plotPanel = createPlotPanel({
+    close: () => selectPlot(null),
+    buy: pl => {
+      const r = buyPlot(pl.id);
+      if (r.ok) {
+        buyFlashes.push({ id: pl.id, born: clock });
+        const c = plotCenter(pl.gx, pl.gy);
+        float(c.x, c.y, 1.8, 'Arsa senin!', '#FFE27A');
+        plotsKey = ''; syncPlotPanel();
+      }
+      return r;
+    },
+    develop: pl => openLandDevelopment(pl.id, () => { plotsKey = ''; syncPlotPanel(); }),
+    inspect: pl => inspectPlot(pl),
+    attack: pl => attackPlot(pl),
+    home: () => { selectPlot(null); goHome(); },
+    goBuyable: pl => {
+      const id = nearestBuyableLand(getSave(), pl.gx, pl.gy), co = id ? plotCoord(id) : null;
+      if (!id || !co) { shell.toast('Satın alınabilir arsa bulunamadı.', 'warn'); return; }
+      const c = plotCenter(co.gx, co.gy);
+      flyTo({ scale: view.scale, cx: c.x, cy: c.y });
+      selectPlot(id);
+    },
+  });
+  let plotMounted = false;
+  function syncPlotPanel(animate = false): void {
+    const c = selPlot ? plotCoord(selPlot) : null;
+    const pl = c ? worldPlotAt(getSave(), c.gx, c.gy, now()) : null;
+    if (!pl) { if (plotMounted) { plotHost.replaceChildren(); plotMounted = false; } plotHost.classList.add('hidden'); return; }
+    if (!plotMounted) { plotHost.replaceChildren(plotPanel.el); plotMounted = true; animate = true; }
+    plotHost.classList.remove('hidden');
+    if (animate) { plotPanel.el.classList.remove('plot-card-in'); void plotPanel.el.offsetWidth; plotPanel.el.classList.add('plot-card-in'); }
+    plotPanel.refresh(pl, getSave(), now());
+  }
+  /** Parsel seçimi; bina/dekor seçimiyle karşılıklı dışlayıcıdır (aynı anda tek panel). */
+  function selectPlot(id: string | null): void {
+    if (selPlot === id) return;
+    if (id) { sel = null; selDecor = null; refreshSel(); }
+    selPlot = id; syncPlotPanel(true);
+    if (id) { sfx('tap'); haptic(8); }
+  }
+  function clearPlot(): void { if (selPlot) { selPlot = null; syncPlotPanel(); } }
+
+  function flyTo(to: View, dur = 0.6): void {
+    const target = clampOpenView(to, cam, W, bounds0());
+    if (getSave().settings.reducedMotion) { view = target; tween = null; return; }
+    tween = { from: { ...view }, to: target, t0: clock, dur };
+  }
+  /** Varsayılan üs görünümü: ambar merkezli, açılış yakınlığı. */
+  function homeTarget(): View {
+    const v = defaultView(cam, W, bounds0());
+    const barn = getSave().farm.buildings.find(b => b.kind === 'barn');
+    if (barn) { const f = footprint(barn); v.cx = f.x + f.w / 2; v.cy = f.y + f.d / 2; }
+    return v;
+  }
+  function goHome(): void { flyTo(homeTarget()); }
+  function toggleOverview(): void {
+    const fit = fitScale(cam, W, bounds0());
+    if (view.scale < fit * 0.8) goHome(); else flyTo(overviewView(cam, W, bounds0()), 0.7);
+  }
+  openFarmShop = () => openShop();
+  goFarmHome = goHome;
 
   const heightOf = (b: BuildingInst): number => buildingHeight(b.kind, b.level);
   const buildingOf = (id: string | null): BuildingInst | undefined => id ? getSave().farm.buildings.find(b => b.id === id) : undefined;
@@ -176,22 +254,24 @@ function mountFarm(root: HTMLElement): () => void {
       const barn = getSave().farm.buildings.find(b => b.kind === 'barn');
       if (barn) { const f = footprint(barn); view.cx = f.x + f.w / 2; view.cy = f.y + f.d / 2; }
     }
-    view = clampView(view, cam, W, farmBounds(getSave().farm.areaLevel));
+    view = clampOpenView(view, cam, W, bounds0());
   }
   const ro = new ResizeObserver(layout);
   ro.observe(canvas);
   layout();
 
-  function setView(v: View): void { view = clampView(v, cam, W, farmBounds(getSave().farm.areaLevel)); }
+  function setView(v: View): void { view = clampOpenView(v, cam, W, bounds0()); }
 
   /* ───── Seçim ───── */
   function select(id: string | null): void {
+    if (id) clearPlot();
     if (sel === id) return;
     sel = id; selDecor = null; refreshSel();
     if (id) { sfx('tap'); haptic(8); }
   }
 
   function selectDecor(id: string | null): void {
+    if (id) clearPlot();
     if (selDecor === id && !sel) return;
     sel = null; selDecor = id; refreshSel();
     if (id) { sfx('tap'); haptic(8); }
@@ -256,13 +336,17 @@ function mountFarm(root: HTMLElement): () => void {
         cards.push(move);
       }
     }
-    const body = h('div', { class: 'shop-grid' }, ...(cards.length ? cards : [h('p', { class: 'gd-empty' }, 'Dekor depon boş. Doğa Marketi sekmesinden ağaç, su öğesi ve yol satın alabilirsin.') ]));
+    const styleRow = h('div', { class: 'fh-style-row' }, h('span', null, 'Dünya görünümü'),
+      btn(worldStyle === 'living' ? '🌿 Yaşayan' : '🌙 Gotik', { kind: 'wood', size: 'sm', onClick: (_e, el) => { el.textContent = toggleWorldStyle() ? '🌿 Yaşayan' : '🌙 Gotik'; } }));
+    const body = h('div', { class: 'shop-grid' }, styleRow, ...(cards.length ? cards : [h('p', { class: 'gd-empty' }, 'Dekor depon boş. Doğa Marketi sekmesinden ağaç, su öğesi ve yol satın alabilirsin.') ]));
     sheet = shell.sheet({ title: 'Çiftlik düzenleme', body });
   }
   openFarmDecorInventory = openDecorInventory;
   let sheet: ReturnType<typeof shell.sheet> | null = null;
   function startDecorPlacement(p: DecorPlacement): void {
-    place = null; fencePath = []; decorPlace = { ...p }; sel = null; selDecor = p.id ?? null;
+    clearPlot();
+    const inIsland = (n: number): number => Math.max(0.35, Math.min(15.65, n));   // kamera uzaktayken hayalet ada dışında başlamasın
+    place = null; fencePath = []; decorPlace = { ...p, x: inIsland(p.x), y: inIsland(p.y) }; sel = null; selDecor = p.id ?? null;
     refreshPlace(); refreshSel();
   }
   function moveDecorPlacementTo(sx: number, sy: number): void {
@@ -332,10 +416,13 @@ function mountFarm(root: HTMLElement): () => void {
 
   /* ───── Yerleştirme ───── */
   function startPlacement(p: Omit<Placement, 'x' | 'y'> & Partial<Pick<Placement, 'x' | 'y'>>): void {
+    clearPlot();
     const s = getSave();
     let x = p.x, y = p.y;
     if (x == null || y == null) {
-      const spot = findFreeSpot(s.farm.buildings, p.kind, p.rot, { x: view.cx, y: view.cy }, farmBounds(s.farm.areaLevel));
+      const b0 = farmBounds(s.farm.areaLevel);
+      const near = { x: Math.min(b0.max, Math.max(b0.min, view.cx)), y: Math.min(b0.max, Math.max(b0.min, view.cy)) };   // kamera uzaktaysa en yakın boş yer adada aranır
+      const spot = findFreeSpot(s.farm.buildings, p.kind, p.rot, near, b0);
       if (!spot) { shell.toast('Hisarda boş alan kalmadı.', 'warn'); return; }
       x = spot.x; y = spot.y;
     }
@@ -355,14 +442,14 @@ function mountFarm(root: HTMLElement): () => void {
         if (s.res.gold < unitCost * fencePath.length) return { ok: false, reason: `Bu çizgi için ${fmtNum(unitCost * fencePath.length)} altın gerekiyor.` };
         const virtual = [...s.farm.buildings];
         for (let i = 0; i < fencePath.length; i++) {
-          const c = fencePath[i], check = canPlace(virtual, 'fence', c.x, c.y, 0, undefined, bounds);
+          const c = fencePath[i], check = canPlaceHere(virtual, 'fence', c.x, c.y, 0, undefined, bounds);
           if (!check.ok) return check;
           virtual.push({ id: `preview_${i}`, kind: 'fence', x: c.x, y: c.y, level: 1, rot: 0 });
         }
         return { ok: true };
       }
     }
-    return canPlace(s.farm.buildings, place.kind, place.x, place.y, place.rot, place.id, bounds);
+    return canPlaceHere(s.farm.buildings, place.kind, place.x, place.y, place.rot, place.id, bounds);
   }
   function movePlacementTo(sx: number, sy: number): void {
     if (!place) return;
@@ -422,7 +509,6 @@ function mountFarm(root: HTMLElement): () => void {
 
   function refreshPlace(): void {
     placeBar.classList.toggle('hidden', !place && !decorPlace);
-    bottom.classList.toggle('hidden', !!place || !!decorPlace || !!sel);
     if (decorPlace) {
       const p = decorPlace, def = FARM_ASSET_BY_ID[p.kind], chk = decorPlacementCheck();
       const info = h('div', { class: 'fh-pinfo' }, h('b', null, `${def.name} · ${p.mode === 'move' ? 'taşı' : 'yerleştir'}`), h('small', { class: chk.ok ? '' : 'bad' }, chk.ok ? 'Haritada sürükle · ızgaraya oturur' : chk.reason ?? 'Konum uygun değil'));
@@ -460,7 +546,6 @@ function mountFarm(root: HTMLElement): () => void {
     if (sel && !b) sel = null;
     const d = selDecor ? decor.find(x => x.id === selDecor) : undefined;
     selBar.classList.toggle('hidden', !b && !d);
-    bottom.classList.toggle('hidden', !!place || !!b || !!d);
     if (!b && d) {
       const placed = d.id ? getSave().ext?.world.decorations.find(x => x.id === d.id) : undefined;
       if (placed) {
@@ -573,10 +658,14 @@ function mountFarm(root: HTMLElement): () => void {
       if (!yes) return;
       const result = update(save => expandFarm(save));
       if (!result.ok) { shell.toast(hisarText(result.reason, 'Alan genişletilemedi.'), 'warn'); return; }
-      view = clampView(view, cam, W, farmBounds(getSave().farm.areaLevel));
+      view = clampOpenView(view, cam, W, bounds0());
       groundKey = ''; sheet?.close(); sfx('upgrade'); haptic(18); shell.toast(`Yeni toprak halkası açıldı · seviye ${getSave().farm.areaLevel ?? 0}`, 'ok');
     });
-    sheet = shell.sheet({ title: 'Mağaza', body: h('div', { class: 'shop-grid' }, expansionCard, ...cards) });
+    // Pazar ve Tarla artık ayrı düğme değil: Mağaza'nın içinde.
+    const links = h('div', { class: 'shop-links' },
+      btn('🧺 Pazar', { kind: 'wood', size: 'sm', onClick: () => { sheet?.close(); shell.open('market'); } }),
+      btn('🌱 Tarla', { kind: 'wood', size: 'sm', onClick: () => { sheet?.close(); shell.open('garden'); } }));
+    sheet = shell.sheet({ title: 'Mağaza', body: h('div', { class: 'shop-grid' }, links, expansionCard, ...cards) });
   }
 
   /* ───── Girdi (dokunma / fare) ───── */
@@ -588,6 +677,7 @@ function mountFarm(root: HTMLElement): () => void {
   const mid = (): { x: number; y: number } => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
 
   canvas.addEventListener('pointerdown', e => {
+    tween = null;   // parmak değince süren kamera uçuşu durur
     canvas.setPointerCapture(e.pointerId);
     const p = local(e); pts.set(e.pointerId, p);
     if (pts.size === 2) { pinch = { d0: dist(), s0: view.scale }; gesture = null; return; }
@@ -625,7 +715,7 @@ function mountFarm(root: HTMLElement): () => void {
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', e => { gesture = null; endPointer(e); });
   canvas.addEventListener('wheel', e => {
-    e.preventDefault();
+    e.preventDefault(); tween = null;
     const p = local(e as unknown as PointerEvent);
     setView(zoomAt(view, cam, view.scale * Math.exp(-e.deltaY * 0.0015), p.x, p.y, W, Hh));
   }, { passive: false });
@@ -641,7 +731,11 @@ function mountFarm(root: HTMLElement): () => void {
     const b = tap.building;
     if (!b) {
       const d = pickedDecor(sx, sy);
-      if (d?.id) selectDecor(d.id); else { selectDecor(null); select(null); }
+      if (d?.id) { selectDecor(d.id); return; }
+      // Ada dışındaki bir parsele (plağa) dokunuldu mu? Aynı parsele tekrar dokunmak paneli kapatır.
+      const g = groundPoint(cam, sx, sy), cell = plotCellAt(g.x, g.y);
+      if (cell.onSlab && (cell.gx !== 0 || cell.gy !== 0)) { const id = cellId(cell.gx, cell.gy); selectPlot(selPlot === id ? null : id); return; }
+      selectDecor(null); select(null); clearPlot();
       return;
     }
     if (producerBubble(b, tms).show) { doCollect(b); return; }
@@ -651,22 +745,29 @@ function mountFarm(root: HTMLElement): () => void {
   /* ───── HUD yenileme ───── */
   function refreshHud(): void {
     const s = getSave(), m = hudModel(s, now());
-    lvl.textContent = String(m.level); nameEl.textContent = m.name; setBar(xp, m.xpFrac);
+    lvl.textContent = String(m.level);
+    badge.style.setProperty('--xp', String(Math.round(Math.max(0, Math.min(1, m.xpFrac)) * 100)));
+    badge.setAttribute('aria-label', `Profil — ${m.name}, seviye ${m.level}`);
     trophyN.textContent = fmtNum(m.trophies);
     builderN.textContent = `${m.builders.free}/${m.builders.total}`;
     rGold.set(m.gold.value, m.gold.frac, m.gold.cap);
     rEss.set(m.essence, Math.min(1, m.essence / 300));
     rGem.set(m.gems, Math.min(1, m.gems / 100));
-    questBtn.classList.toggle('has-dot', m.rewardsReady);
     const r = regionOf(s.res.bestTrophies > s.res.trophies ? s.res.bestTrophies : s.res.trophies);
     if (r && r.theme !== theme) { theme = r.theme; }
     const ext = ensureExt(s); worldStyle = ext.world.style ?? 'living'; season = seasonAt(now(), s.createdAt);
     seasonN.textContent = `${SEASON_ICONS[season]} ${SEASON_NAMES[season]}`;
-    themeBtn.querySelector('span')!.textContent = worldStyle === 'living' ? '🌿' : '🌙';
-    themeBtn.querySelector('small')!.textContent = worldStyle === 'living' ? 'Yaşayan' : 'Gotik';
   }
-  const offStore = subscribe(() => { refreshHud(); refreshSel(); if (place || decorPlace) refreshPlace(); });
-  const offTick = onTick(() => { refreshHud(); if (sel || selDecor) refreshSel(); });
+  /** Dünya görünümü (Yaşayan / Gotik) — Düzenle penceresinden değiştirilir. */
+  function toggleWorldStyle(): boolean {
+    update(s => { ensureExt(s).world.style = s.ext!.world.style === 'living' ? 'gothic' : 'living'; });
+    sfx('tap'); haptic(10);
+    const living = getSave().ext?.world.style !== 'gothic';
+    shell.toast(living ? 'Yaşayan Dünya etkin.' : 'Gotik Dünya etkin.', 'ok');
+    return living;
+  }
+  const offStore = subscribe(() => { refreshHud(); refreshSel(); syncPlotPanel(); if (place || decorPlace) refreshPlace(); });
+  const offTick = onTick(() => { refreshHud(); if (sel || selDecor) refreshSel(); syncPlotPanel(); });
   const offDone = on<string[]>('buildingDone', ids => {
     const s = getSave();
     for (const id of ids ?? []) { const b = s.farm.buildings.find(x => x.id === id); if (b) { const c = centerOf(b); float(c.x, c.y, buildingHeight(b.kind, b.level) + 0.4, 'Hazır!', '#BFF2A8'); sfx('buildComplete'); } }
@@ -674,7 +775,7 @@ function mountFarm(root: HTMLElement): () => void {
   refreshHud(); refreshSel(); refreshPlace();
 
   /* ───── Çizim ───── */
-  function ensureCaches(): void {
+  function ensureCaches(needGround = true): void {
     const s = getSave();
     // Pahalı anahtar (JSON + sıralama) her karede değil, yalnızca kayıt/tema/mevsim değişince hesaplanır.
     const rk = `${getRev()}|${theme}|${worldStyle}|${season}|${s.ext?.world.seed ?? 0}|${s.ext?.world.decorations.length ?? 0}|${s.farm.buildings.length}`;
@@ -720,7 +821,7 @@ function mountFarm(root: HTMLElement): () => void {
       drawWorldBackdrop(c, W, Hh, theme, worldStyle, season); backdropKey = bk;
     }
     const gk = `${bk}|${cam.scale.toFixed(3)}|${cam.ox.toFixed(1)}|${cam.oy.toFixed(1)}|area${s.farm.areaLevel ?? 0}`;
-    if (!groundC || gk !== groundKey) {
+    if (needGround && (!groundC || gk !== groundKey)) {
       groundC = document.createElement('canvas'); groundC.width = Math.round(W * dpr); groundC.height = Math.round(Hh * dpr);
       const c = groundC.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawFarmGround(c, cam, theme, GRID_W, GRID_H, 0, farmBounds(s.farm.areaLevel), worldStyle, season);
@@ -903,6 +1004,34 @@ function mountFarm(root: HTMLElement): () => void {
     if (r) drawRangeRing(ctx, cam, f.x + f.w / 2, f.y + f.d / 2, r, anim);
   }
 
+  /** Kameradan görünen parseller (ve fiyat/yeterlilik haritası) yalnızca görünüm, kayıt veya zaman dilimi değişince yenilenir. */
+  function refreshTerritory(): void {
+    const rev = getRev();
+    if (rev !== buyableRev) { buyable = buyableMap(getSave()); buyableRev = rev; }
+    const cells = visibleCells(cam, W, Hh, 60);
+    const key = rev + '|' + Math.floor(now() / 4000) + '|' + cells.map(c => c.gx + ',' + c.gy).join(';');
+    if (key === plotsKey) return;
+    plotsKey = key;
+    const sv = getSave(), t = now();
+    plots = cells.map(c => worldPlotAt(sv, c.gx, c.gy, t));
+  }
+  let thKey = '', thObj = worldTheme(theme, worldStyle, season);
+  const territoryTheme = (): ReturnType<typeof worldTheme> => {
+    const k = `${theme}|${worldStyle}|${season}`;
+    if (k !== thKey) { thKey = k; thObj = worldTheme(theme, worldStyle, season); }
+    return thObj;
+  };
+  function islandOnScreen(): boolean {
+    const m = cam.scale * 4;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, y] of [[0, 0], [GRID_W, 0], [GRID_W, GRID_H], [0, GRID_H]] as const) {
+      const q = cam.project(x, y, 0);
+      x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+    }
+    return x1 > -m && x0 < W + m && y1 > -m && y0 < Hh + m;
+  }
+  let lastAway = false;
+
   function frame(dt: number): void {
     const reduced = getSave().settings.reducedMotion;
     t += reduced ? 0 : dt; clock += dt;
@@ -916,12 +1045,29 @@ function mountFarm(root: HTMLElement): () => void {
     life.update(dt, { reduced, quality });
     if ((quality === 'low') !== lowTier) layout();   // cihaz yavaşlayınca çözünürlük tavanı 1'e iner
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(Hh * dpr)) layout();
+    if (tween) {   // kamera uçuşu: yakınlaşma logaritmik, konum doğrusal; ease-out
+      const k = Math.min(1, (clock - tween.t0) / tween.dur), e = 1 - Math.pow(1 - k, 3), { from, to } = tween;
+      view = { scale: from.scale * Math.pow(to.scale / from.scale, e), cx: from.cx + (to.cx - from.cx) * e, cy: from.cy + (to.cy - from.cy) * e };
+      if (k >= 1) tween = null;
+    }
     applyView(cam, view, W, Hh);
-    ensureCaches();
+    const homeOn = islandOnScreen();                 // ana ada ekranda değilse ağır ada çizimi atlanır
+    ensureCaches(homeOn);
+    const away = isAwayFromHome(view, cam, W, bounds0());
+    if (away !== lastAway) { lastAway = away; homeBtn.classList.toggle('hidden', !away); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, Hh);
     ctx.drawImage(backdrop!, 0, 0, W, Hh);
-    ctx.drawImage(groundC!, 0, 0, W, Hh);
+    refreshTerritory();
+    while (buyFlashes.length && clock - buyFlashes[0].born > 0.95) buyFlashes.shift();
+    const tst: TerritoryState = {
+      w: W, h: Hh, t: anim, now: tms, reduced, selectedId: selPlot, buyable,
+      flashes: reduced ? [] : buyFlashes.map(f => ({ id: f.id, age: clock - f.born })), th: territoryTheme(),
+    };
+    drawTerritory(ctx, cam, plots, tst, 'back');    // adanın ARKASINDAKİ parseller adadan önce,
+    if (homeOn) ctx.drawImage(groundC!, 0, 0, W, Hh);
+    drawTerritory(ctx, cam, plots, tst, 'front');   // ÖNÜNDEKİLER adadan sonra çizilir (ada kayalığını doğru örter)
+    if (!homeOn) { drawOverlays([], tms, anim); return; }
     if (worldStyle === 'living') { drawBiomeRiver(anim); drawUnifiedFields(anim, tms); }
     drawRanges(anim);
 
@@ -963,11 +1109,14 @@ function mountFarm(root: HTMLElement): () => void {
       select: (id: string | null) => select(id), shop: openShop, setView: (v: Partial<View>) => setView({ ...view, ...v }), view: () => view,
       place: (kind: BuildingKind) => startPlacement({ mode: 'new', kind, rot: 0 }), cam: () => cam, W: () => W, fit: () => fitScale(cam, W, farmBounds(getSave().farm.areaLevel)),
       life: () => life, save: () => getSave(), tap: (sx: number, sy: number) => handleTap(sx, sy), project: (x: number, y: number, z = 0) => cam.project(x, y, z),
+      selectPlot: (id: string | null) => selectPlot(id), overview: () => toggleOverview(), home: () => goHome(), plots: () => plots, selPlot: () => selPlot,
+      flyTo: (v: Partial<View>) => flyTo({ ...view, ...v }, 0.01),
     };
   }
 
   return () => {
     stop(); ro.disconnect(); offStore(); offTick(); offDone();
+    openFarmShop = null; goFarmHome = null; openFarmDecorInventory = null;
     shell.setChrome({ top: true, tabs: true });
   };
 }

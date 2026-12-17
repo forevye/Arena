@@ -51,7 +51,7 @@ function hallNote(): HTMLElement | null {
 function reqCard(id: string, level: number): HTMLElement {
   const def = CARD_MAP[id]; const rar = RARITIES[def.rarity];
   return h('div', { class: 'sx-reqcard', style: `--rar:${rar.color}` },
-    h('div', { class: 'sx-reqcard-art' }, h('img', { src: getCardArtUrl(id), alt: '', draggable: 'false' })),
+    h('div', { class: 'sx-reqcard-art' }, h('img', { src: getCardArtUrl(id, level), alt: '', draggable: 'false' })),
     h('div', { class: 'sx-grow' }, h('b', { class: 'sx-line-title' }, def.name), h('small', { class: 'sx-line-sub' }, `${rar.name} • Sv ${level}`)));
 }
 
@@ -63,7 +63,7 @@ function openRequestPicker(): void {
     ? h('div', { class: 'sx-pick-grid' }, ...ids.map(id => {
       const def = CARD_MAP[id]; const rar = RARITIES[def.rarity];
       const b = h('button', { class: 'sx-pick', type: 'button', style: `--rar:${rar.color}`, 'aria-label': `${def.name}, ${rar.name}` },
-        h('img', { src: getCardArtUrl(id), alt: '', draggable: 'false' }), h('b', null, def.name), h('small', null, `Sv ${s.cards[id]?.lv ?? 1}`));
+        h('img', { src: getCardArtUrl(id, s.cards[id]?.lv), alt: '', draggable: 'false' }), h('b', null, def.name), h('small', null, `Sv ${s.cards[id]?.lv ?? 1}`));
       b.addEventListener('click', () => {
         sfx('tap');
         const r = update(x => setRequest(x, id, now()));

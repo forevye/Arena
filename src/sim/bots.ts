@@ -90,6 +90,10 @@ export function botFarm(farm: BotFarmSave): { buildings: BuildingInst[]; lootabl
   place('goldfield', 1 + (power >> 1), anywhere);
   place('storage', power >= 3 ? 2 : 1, anywhere);
   for (const kind of ['lab', 'shelter', 'camp', 'board', 'clanhouse'] as const) place(kind, 1, anywhere);
+  // Savunma çeşitliliği (okçu / havan / sunak): en SONA eklenir, böylece önceki yerleşim ve rng akışı değişmez; sayıyı `limitFor` sınırlar.
+  place('archer', [0, 1, 1, 2, 3][power - 1], anywhere);
+  place('mortar', [0, 0, 1, 1, 2][power - 1], anywhere);
+  place('shrine', [0, 0, 0, 1, 1][power - 1], anywhere);
   return { buildings: out, lootable: Math.round(RAID.lootBase * power ** RAID.lootPow) };
 }
 

@@ -83,7 +83,7 @@ export interface RaidSetup {
   seed: number; theme: ThemeId; mode: 'raid' | 'defense';
   opponent: { name: string; botId: string; level: number; trophies: number; power: number };
   buildings: BuildingInst[];               // hedef çiftlik (kopya; sim kendi can durumunu tutar)
-  attacker: { reserve: Record<string, number>; levels: Record<string, number>; spells: string[]; levelBase: number };
+  attacker: { reserve: Record<string, number>; levels: Record<string, number>; spells: string[]; levelBase: number; /** Seçili kahraman (yalnızca baskın; yoksa kahramansız). */ hero?: { id: string; level: number } };
   /** Baskına uğrayan bot ülkenin hazır savunma ordusu. */
   garrison?: { reserve: Record<string, number>; levels: Record<string, number>; levelBase: number; hpMult?: number };
   lootable: number;                        // yıkımın %100'ünde alınabilecek altın (raidLoot'a girdi)
@@ -106,6 +106,13 @@ export type RaidEvent =
   | { e: 'spell'; card: string; fx: ZoneEffect['fx']; team: Team; x: number; y: number; radius: number }
   | { e: 'star'; stars: number }
   | { e: 'end'; stars: number };
+/** Savaştaki kahramanın anlık durumu (arayüz bekleme süresini buradan çizer). */
+export interface HeroInfo {
+  id: string; name: string; level: number; fx: ZoneEffect['fx']; radius: number;
+  cooldown: number;           // sn
+  left: number;               // kalan bekleme (sn)
+  ready: boolean; casts: number;
+}
 export interface RaidSim {
   readonly phase: 'deploy' | 'ended';
   readonly clock: number;                  // kalan sn (180'den)
@@ -123,6 +130,10 @@ export interface RaidSim {
   deploy(card: string, x: number, y: number): PlayCheck;
   canCast(card: string, x: number, y: number): PlayCheck;
   cast(card: string, x: number, y: number): PlayCheck;
+  /** Kahraman (isteğe bağlı): seçili kahraman varsa durumu ve etkin yeteneği. */
+  readonly hero?: HeroInfo | null;
+  canCastHero?(x: number, y: number): PlayCheck;
+  castHero?(x: number, y: number): PlayCheck;
   drainEvents(): RaidEvent[];
   endNow(): void;                          // oyuncu savaşı bitirir
   result(): BattleResult | null;

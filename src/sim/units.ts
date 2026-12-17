@@ -2,7 +2,7 @@
 // DOM/Canvas yok, Math.random yok; sayılar game_balance.json'dan okunur.
 import { ARENA, spellDef, troopDef } from '../../shared/rules/data';
 import { spellValue, troopStats } from '../../shared/rules/cards';
-import type { SpellFx } from '../../shared/types';
+import type { SpellDef, SpellFx } from '../../shared/types';
 import type { ArenaUnit, Projectile, Team, ZoneEffect } from './types';
 
 export const DT = 1 / 30;
@@ -11,6 +11,8 @@ const PULSE = 0.5; // zehir vuruş aralığı (sn)
 export type Unit = ArenaUnit & {
   cd: number; hits: number; walked: number; targetKey: string;
   stunT: number; slowT: number; slowPct: number; hasteT: number; hastePct: number; shieldT: number; frozenT: number;
+  /** Kahraman pasifi: indirilen birliğin vuruş hasarı çarpanı (yoksa 1). */
+  dmgMult?: number;
 };
 export type Shot = Projectile & { hit: () => void };
 export type Zone = ZoneEffect & { value: number; slow: number; buildingMult: number; tick: number };
@@ -89,7 +91,7 @@ export function upkeep(u: Unit, units: readonly Unit[]): boolean {
 /** Hedefe bir saldırı başlatır (yakın: anında; menzilli: mermi). */
 export function strike<S extends Hp>(w: World<S>, u: Unit, target: Unit | S): { ranged: boolean; heavy: boolean } {
   const d = troopDef(u.card), a = d.ability;
-  let dmg = troopStats(d, u.level).dmg;
+  let dmg = Math.round(troopStats(d, u.level).dmg * (u.dmgMult ?? 1));
   u.hits++;
   if (a.id === 'thirdStrike' && u.hits % a.every === 0) dmg *= a.mult;
   if (a.id === 'charge' && u.walked >= a.dist) dmg *= a.mult;
@@ -121,7 +123,13 @@ export function strike<S extends Hp>(w: World<S>, u: Unit, target: Unit | S): { 
 
 /** Büyüyü uygular. Anlık etkiler hemen; iyileştirme ve zehir bölge olarak `tickZones`'ta işlenir. */
 export function castSpell<S extends Hp>(w: World<S>, team: Team, card: string, level: number, x: number, y: number): { fx: SpellFx; radius: number } {
-  const def = spellDef(card), sp = def.spell, value = spellValue(def, level), buildingMult = sp.buildingMult ?? 1;
+  const def = spellDef(card);
+  return castSpellDef(w, team, def.spell, spellValue(def, level), x, y);
+}
+
+/** Büyü motoru: kart büyüleri ve kahraman yetenekleri aynı kuralları kullanır (`value`, çağıran tarafından ölçeklenmiş değer). */
+export function castSpellDef<S extends Hp>(w: World<S>, team: Team, sp: SpellDef, value: number, x: number, y: number): { fx: SpellFx; radius: number } {
+  const buildingMult = sp.buildingMult ?? 1;
   w.zones.push({ id: w.nextId(), team, fx: sp.fx, x, y, radius: sp.radius, age: 0, life: sp.duration || 0.4, value, slow: sp.slow ?? 0, buildingMult, tick: 0 });
   for (const u of w.units) {
     if (!living(u) || Math.hypot(u.x - x, u.y - y) > sp.radius + u.radius) continue;

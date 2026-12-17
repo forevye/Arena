@@ -1,6 +1,6 @@
 // SAHİBİ: HESAP 09. Sunucu hesabı istemcisi; Profil ekranındaki hesap ve komşu paneline bağlı.
 // Oturum belirteci localStorage'da; fetch ve depolama dışarıdan verilebilir (test için).
-import type { ApiError, AttackOk, AuthOk, MeOk, NeighborsOk, StatsOk } from '../../server/api-types';
+import type { ApiError, AttackOk, AuthOk, MeOk, NeighborsOk, StatsOk, TimeOk } from '../../server/api-types';
 
 export type NetResult<T> =
   | T
@@ -75,6 +75,8 @@ export function createNetClient(opts: NetOptions = {}) {
       authed(await call<AuthOk>('POST', '/api/account/login', { name, password }, false)),
     logout: async (): Promise<void> => { if (readToken()) await call<{ ok: true }>('POST', '/api/account/logout', undefined, true); writeToken(null); },
     me: (): Promise<NetResult<MeOk>> => call<MeOk>('GET', '/api/account/me'),
+    /** Sunucu saati (kimlik gerekmez): oyun saatini kalibre etmek için. */
+    time: (): Promise<NetResult<TimeOk>> => call<TimeOk>('GET', '/api/time', undefined, false),
     neighbors: (radius?: number): Promise<NetResult<NeighborsOk>> =>
       call<NeighborsOk>('GET', `/api/world/neighbors${radius ? `?radius=${Math.floor(radius)}` : ''}`),
     attack: (targetId: string): Promise<NetResult<AttackOk>> => call<AttackOk>('POST', '/api/world/attack', { targetId }),
