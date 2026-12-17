@@ -189,11 +189,12 @@ test('Birlikler saldırı provası yapar (drill) ve yürür (walk)', () => {
 });
 
 test('Duvarla çevrili birlik dışarı çıkamaz', () => {
-  const ring: BuildingInst[] = [mk('camp', 'camp', 6, 6)];
-  for (let i = 8; i <= 12; i++) for (const [x, y] of [[i, 8], [i, 12], [8, i], [12, i]]) if (!ring.some(r => r.x === x && r.y === y)) ring.push(mk(`f${ring.length}`, 'fence', x, y));
+  // Halka, açık tarla alanının (9..13) dışında, kuzeybatıda kurulur: tarla alanı yürüme ızgarasında kapalıdır.
+  const ring: BuildingInst[] = [mk('camp', 'camp', 2, 2)];
+  for (let i = 4; i <= 8; i++) for (const [x, y] of [[i, 4], [i, 8], [4, i], [8, i]]) if (!ring.some(r => r.x === x && r.y === y)) ring.push(mk(`f${ring.length}`, 'fence', x, y));
   const L = world(ring, { army: { dreadguard: 3 }, workers: 0 });
   run(L, 90, FREE, l => {
-    for (const c of l.creatures.filter(x => x.kind === 'troop')) assert.ok(c.x >= 9 && c.x < 12 && c.y >= 9 && c.y < 12, `çıktı: ${c.x},${c.y}`);
+    for (const c of l.creatures.filter(x => x.kind === 'troop')) assert.ok(c.x >= 5 && c.x < 8 && c.y >= 5 && c.y < 8, `çıktı: ${c.x},${c.y}`);
   });
 });
 
@@ -355,4 +356,11 @@ test('Tepki: birliğe dokununca zıplar ve kısa sürede biter', () => {
   run(L, 1);
   assert.equal(t.react, 0);
   assert.equal(L.jumpOf(t), 0);
+});
+
+test('Açık tarla alanı yürüme ızgarasında kapalıdır: birlik ve işçi tarla parsellerine basmaz', () => {
+  const L = world(farm(), { workers: 3 });
+  const inZone = (c: { x: number; y: number }): boolean => c.x >= 9 && c.x < 14 && c.y >= 9 && c.y < 14;
+  for (let y = 9; y < 14; y++) for (let x = 9; x < 14; x++) assert.ok(cellBlocked(L.grid, x, y), `tarla karesi ${x},${y}`);
+  run(L, 120, FREE, l => { for (const c of ground(l)) assert.ok(!inZone(c), `${c.kind} tarlada: ${c.x.toFixed(2)},${c.y.toFixed(2)}`); });
 });

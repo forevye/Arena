@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { IsoCamera, makeFarmCamera } from '../src/iso/camera';
 import {
   applyView, buildStatus, buildingHull, clampView, convexHull, defaultView, fitScale, hudModel, panBy, pickBuilding,
-  pointInConvex, producerBubble, snapPlacement, zoomAt, ZOOM_MAX, ZOOM_MIN, type View,
+  pointInConvex, producerBubble, snapPlacement, zoomAt, ZOOM_MAX, ZOOM_MIN, VIEW_LIMIT, type View,
 } from '../src/app/pure/farmview';
 import { newSave } from '../shared/save';
 import { BUILD_MAX, BUILD_MIN, findFreeSpot, freeBuilders, startUpgrade, totalBuilders } from '../shared/rules/farm';
@@ -58,13 +58,29 @@ test('Kaydırma: sürükleme dünyayı parmakla aynı yönde taşır', () => {
   near(p1.x - p0.x, 40, 1e-6); near(p1.y - p0.y, -25, 1e-6);
 });
 
-test('Kıstırma: ölçek ve merkez sınırlar içinde kalır', () => {
+test('Kıstırma: ölçek sınırlı, kaydırma sınırsız (son duvar yok) ve bozuk sayılar güvenli', () => {
   const cam = makeFarmCamera();
   const fit = fitScale(cam, W);
   const big = clampView({ scale: 9999, cx: 99, cy: -99 }, cam, W);
-  assert.ok(big.scale <= fit * ZOOM_MAX + 1e-9 && big.cx <= BUILD_MAX + 1.5 && big.cy >= BUILD_MIN - 1.5);
+  assert.ok(big.scale <= fit * ZOOM_MAX + 1e-9);
+  assert.equal(big.cx, 99, 'ada dışına kaydırma engellenmez'); assert.equal(big.cy, -99);
   const small = clampView({ scale: 0.1, cx: 8, cy: 8 }, cam, W);
   assert.ok(small.scale >= fit * ZOOM_MIN - 1e-9);
+  const far = clampView({ scale: fit, cx: 1e12, cy: -1e12 }, cam, W);
+  assert.equal(far.cx, VIEW_LIMIT); assert.equal(far.cy, -VIEW_LIMIT);
+  const bad = clampView({ scale: NaN, cx: NaN, cy: Infinity }, cam, W);
+  assert.ok(Number.isFinite(bad.scale) && Number.isFinite(bad.cx) && Number.isFinite(bad.cy));
+});
+
+test('Kaydırma: dört yönde ve negatif koordinatlara da sınırsız gidilir', () => {
+  const cam = makeFarmCamera();
+  let v = defaultView(cam, W);
+  for (const [dx, dy] of [[400, 0], [-400, 0], [0, 400], [0, -400]] as const) {
+    for (let i = 0; i < 30; i++) v = clampView(panBy(v, cam, dx, dy, W, H), cam, W);
+  }
+  assert.ok(Number.isFinite(v.cx) && Number.isFinite(v.cy));
+  const left = clampView(panBy(defaultView(cam, W), cam, 4000, 0, W, H), cam, W);
+  assert.ok(left.cx < -50 || left.cy > 60, `${left.cx},${left.cy}`);
 });
 
 test('Dışbükey zarf ve nokta testi', () => {

@@ -13,7 +13,8 @@ import { botFarm } from '../src/sim/bots';
 
 const HOUR = 3600 * 1000;
 // Yerel saat: `dayKey` yerel günü kullanır; testler bulundukları saat diliminden bağımsız olsun diye yerel tarih kurulur.
-const at = (d: number, h = 12): number => new Date(2026, 11, d, h, 0, 0).getTime();
+// Gün sınırı artık UTC (shared/liveops/time.ts): test zamanları da UTC ile kurulur, böylece her saat diliminde aynı sonuç
+const at = (d: number, h = 12): number => Date.UTC(2026, 11, d, h, 0, 0);
 const T0 = at(9);
 // Dünya tohumu kayıttaki ext.world.seed'dir (Hesap 01 newSave'e ext ekleyene kadar testte elle kurulur).
 const fresh = (seed = 777, createdAt = T0): SaveData => { const s = newSave(createdAt, seed); s.ext = defaultExt(seed); return s; };

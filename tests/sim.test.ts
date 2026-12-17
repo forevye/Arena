@@ -10,16 +10,16 @@ import type { BuildingInst } from '../shared/types';
 
 test('10 birlik değeri sözleşme tablosuyla aynı', () => {
   // id, hp, dmg, aralık, menzil, hız, yarıçap, maliyet, nadirlik, bölge, hedef, baskın hedefi, tür, yetenek
-  const rows = `dreadguard 600 75 1 0.9 1.6 0.38 3 normal 1 nearest nearest melee thirdStrike
-veilarcher 260 55 0.9 4.2 1.8 0.3 2 normal 1 nearest nearest ranged ranged
-sigil_mage 520 110 1.2 3.5 1.6 0.36 4 normal 1 building defense ranged stomp
-miregoblin 540 80 0.9 0.9 2.8 0.36 3 ender 3 nearest resource melee stunFirst
-oathknight 1500 90 1.6 0.9 1 0.5 5 normal 1 nearest nearest melee stomp
-bonecaller 480 40 1.3 1 1.6 0.36 3 normal 1 nearest nearest melee healAura
-plaguealchemist 420 45 1.1 2.4 1.5 0.32 3 ender 1 nearest nearest ranged splashSlow
-shadeassassin 380 95 0.8 0.9 2.6 0.3 3 destansi 3 weakest resource melee backstab
-obsidiangolem 1900 150 1.5 1.2 1.1 0.55 6 destansi 3 nearest nearest melee rage
-hellbrute 700 130 1.3 1.1 3.2 0.42 4 ender 2 nearest nearest melee charge`.split('\n');
+  const rows = `dreadguard 600 75 1 0.9 0.95 0.38 3 normal 1 nearest nearest melee thirdStrike
+veilarcher 260 55 0.9 4.2 1 0.3 2 normal 1 nearest nearest ranged ranged
+sigil_mage 520 110 1.2 3.5 0.9 0.36 4 normal 1 building defense ranged stomp
+miregoblin 540 80 0.9 0.9 1.5 0.36 3 ender 3 nearest resource melee stunFirst
+oathknight 1500 90 1.6 0.9 0.6 0.5 5 normal 1 nearest nearest melee stomp
+bonecaller 480 40 1.3 1 0.9 0.36 3 normal 1 nearest nearest melee healAura
+plaguealchemist 420 45 1.1 2.4 0.85 0.32 3 ender 1 nearest nearest ranged splashSlow
+shadeassassin 380 95 0.8 0.9 1.45 0.3 3 destansi 3 weakest resource melee backstab
+obsidiangolem 1900 150 1.5 1.2 0.62 0.55 6 destansi 3 nearest nearest melee rage
+hellbrute 700 130 1.3 1.1 1.7 0.42 4 ender 2 nearest nearest melee charge`.split('\n');
   assert.equal(TROOPS.length, 10);
   for (const row of rows) {
     const d = TROOPS.find(t => row.startsWith(t.id + ' '))!;
