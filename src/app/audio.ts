@@ -4,7 +4,7 @@ import { getSave } from './store';
 export type Sfx =
   | 'tap' | 'ok' | 'error' | 'coin' | 'gem' | 'build' | 'upgrade' | 'levelup' | 'chest' | 'card'
   | 'deploy' | 'hit' | 'hitHeavy' | 'shoot' | 'tower' | 'spell' | 'heal' | 'zap' | 'win' | 'lose' | 'tick' | 'star'
-  | 'clear' | 'buildComplete' | 'collect';
+  | 'clear' | 'buildComplete' | 'collect' | 'trainingComplete';
 
 let ac: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -78,6 +78,7 @@ const BANK: Record<Sfx, () => void> = {
   clear: () => { noise(0.11, 0.16, 420); play([{ f: 260, f2: 520, d: 0.16, type: 'triangle', v: 0.11 }]); },
   buildComplete: () => play([{ f: 392, d: 0.08, type: 'triangle', v: 0.14 }, { f: 587, d: 0.1, type: 'triangle', v: 0.14, at: 0.08 }, { f: 784, d: 0.18, type: 'triangle', v: 0.16, at: 0.16 }]),
   collect: () => play([{ f: 660, f2: 990, d: 0.1, type: 'sine', v: 0.12 }, { f: 990, f2: 1480, d: 0.14, type: 'triangle', v: 0.13, at: 0.07 }]),
+  trainingComplete: () => play([{ f: 392, d: 0.1, type: 'triangle', v: 0.12 }, { f: 523, d: 0.1, type: 'triangle', v: 0.14, at: 0.09 }, { f: 659, d: 0.14, type: 'triangle', v: 0.15, at: 0.18 }, { f: 880, d: 0.24, type: 'sine', v: 0.16, at: 0.29 }]),
 };
 
 /** Ses çal. Aynı efekt 40 ms içinde tekrar çalınmaz (kalabalık savaşta patlamayı önler). */

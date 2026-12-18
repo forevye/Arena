@@ -35,8 +35,15 @@
   border: 2px solid var(--ink); color: #fff; font-size: .85rem; line-height: 1; font-weight: 900; box-shadow: inset 0 1px 0 rgba(255,255,255,.45); }
 
 /* İKİNCİ SATIR: küçük bilgi çipleri (kupa · inşaatçı · mevsim) — tek satır, sağdaki araçlara taşmaz */
-.fh-chips { position: absolute; top: calc(var(--safe-t) + 62px); left: 8px; right: 66px; display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; pointer-events: none; }
-.fh-chip { flex: 0 0 auto; height: 28px; padding: 0 9px; font-size: .8rem; }
+.fh-chips { position: absolute; top: calc(var(--safe-t) + 62px); left: 8px; right: 66px; display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; pointer-events: auto; touch-action: pan-x; overscroll-behavior-x: contain; scrollbar-width: none; }
+.fh-chips::-webkit-scrollbar { display: none; }
+.fh-chip { flex: 0 0 auto; height: 28px; min-width: 0; padding: 0 8px; font-size: .78rem; white-space: nowrap; }
+.fh-chip .icon { width: 16px; height: 16px; flex: 0 0 auto; }
+.fh-chip.fh-action { cursor: pointer; font: inherit; color: inherit; }
+.fh-chip.fh-action:active { transform: translateY(1px); }
+.fh-shield-on { border-color: rgba(106, 190, 255, .9); box-shadow: inset 0 0 0 1px rgba(106, 190, 255, .18); }
+.fh-army-full { border-color: rgba(136, 220, 145, .95); box-shadow: inset 0 0 0 1px rgba(136, 220, 145, .2); }
+.fh-shield-off { opacity: .82; }
 
 /* SAĞ ARAÇ SÜTUNU: yalnızca 3 küçük düğme */
 .fh-tools { position: absolute; right: 8px; top: calc(var(--safe-t) + 62px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }

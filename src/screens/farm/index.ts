@@ -20,9 +20,10 @@ import {
   moveBuilding, placementCells, speedUp, speedUpGems, startUpgrade, stored, totalBuilders, upgradeInfo, isProducer,
 } from '../../../shared/rules/farm';
 import { regionOf } from '../../../shared/rules/cards';
+import { armyStatus, raidForce } from '../../../shared/rules/training';
 import type { BuildingInst, BuildingKind, ThemeId } from '../../../shared/types';
 import { ensureExt, type FarmAssetId, type FarmSeason, type WorldPlot, type WorldStyle } from '../../../shared/contract/v3';
-import { nearestBuyableLand, plotCoord, worldPlotAt } from '../../../shared/world';
+import { nearestBuyableLand, plotCoord, protectionLeftMs, worldPlotAt } from '../../../shared/world';
 import { FARM_ASSETS, FARM_ASSET_BY_ID, HARVEST_ICONS, HARVEST_NAMES, harvestFarmAsset, storeFarmAsset, buyFarmAsset, placeFarmAsset, moveFarmAsset, checkFarmAssetPlacement, ensureFarmBiomes, castFishingLine, collectFish, SEASON_ICONS, SEASON_NAMES, seasonAt } from '../../../shared/living-world';
 import { IsoCamera, makeFarmCamera } from '../../iso/camera';
 import { groundRect, roundRectPath } from '../../iso/draw';
@@ -111,11 +112,18 @@ function mountFarm(root: HTMLElement): () => void {
 
   const trophyN = h('span', { class: 'num' }, '0');
   const builderN = h('span', { class: 'num' }, '0/0');
+  const armyN = h('span', { class: 'num' }, '0/10');
+  const shieldN = h('span', null, '—');
   const seasonN = h('span', null, '🌸 İlkbahar');
-  const chips = h('div', { class: 'fh-chips' },
+  const armyChip = h('button', { class: 'chip fh-chip fh-action', type: 'button', title: 'Birlik ve ordu ekranını aç', 'aria-label': 'Birlikler: ordu durumunu aç' }, icon('army'), armyN);
+  const shieldChip = h('button', { class: 'chip fh-chip fh-shield fh-action', type: 'button', title: 'Başlangıç kalkanı', 'aria-label': 'Koruma durumunu ve dünya haritasını aç' }, icon('shield'), shieldN);
+  armyChip.addEventListener('click', () => { sfx('tap'); shell.goto('cards'); if (shell.hasOpener('army')) shell.open('army'); });
+  shieldChip.addEventListener('click', () => { sfx('tap'); shell.goto('world'); });
+  const chips = h('div', { class: 'fh-chips', 'aria-label': 'Üs durumu' },
     h('div', { class: 'chip fh-chip', title: 'Kupa' }, icon('trophy'), trophyN),
-    h('div', { class: 'chip fh-chip', title: 'Boştaki inşaatçı' }, icon('hammer'), builderN),
-    h('div', { class: 'chip fh-chip fh-season', title: 'Çiftlik mevsimi' }, seasonN));
+    h('div', { class: 'chip fh-chip', title: 'Boştaki inşaatçı / toplam inşaatçı' }, icon('hammer'), builderN),
+    armyChip, shieldChip,
+    h('div', { class: 'chip fh-chip fh-season', title: 'Dünya mevsimi' }, seasonN));
 
   const mkRes = (name: IconName, cls: string, label: string, plusOpener: string): { el: HTMLElement; set(v: number, frac: number, cap?: number): void } => {
     const fill = h('i'), val = h('span', { class: 'num' }, '0');
@@ -159,7 +167,17 @@ function mountFarm(root: HTMLElement): () => void {
   let clock = 0;      // gerçek geçen süre: yüzen yazıların ömrü donmuş animasyon saatine bağlı olmasın
   const floats: Float[] = [];
   const save0 = getSave();
-  update(s => { ensureExt(s); ensureFarmBiomes(s); });
+  // Bu yama, üs ekranını ana oyun döngüsü yapar. Eski kayıtların çiftlik verisini silmeden
+  // yalnızca bir kez Gotik Hisar görünümüne geçirir; oyuncu görünümü düzenleme menüsünden geri alabilir.
+  update(s => {
+    const ext = ensureExt(s);
+    ensureFarmBiomes(s);
+    const marker = 'fortress-home-default-v1';
+    if (!s.flags.seen[marker]) {
+      ext.world.style = 'gothic';
+      s.flags.seen[marker] = true;
+    }
+  });
   const life = new Life({ seed: (save0.raid.seed ^ save0.createdAt) >>> 0, scaleOf: animalScale, levelOf: id => getSave().cards[id]?.lv ?? 1 });
   let theme: ThemeId = 'meadow';
   let worldStyle: WorldStyle = 'living';
@@ -750,6 +768,26 @@ function mountFarm(root: HTMLElement): () => void {
     badge.setAttribute('aria-label', `Profil — ${m.name}, seviye ${m.level}`);
     trophyN.textContent = fmtNum(m.trophies);
     builderN.textContent = `${m.builders.free}/${m.builders.total}`;
+    const army = armyStatus(s);
+    const raiding = Object.values(raidForce(s)).reduce((sum, n) => sum + n, 0);
+    armyN.textContent = `${raiding}/${army.capacity}`;
+    const armyDetails = `Baskına çıkabilecek birlik: ${raiding}/${army.capacity} · Eğitilmiş toplam: ${army.ready}`
+      + (army.queued ? ` · Eğitim kuyruğunda ${army.queued}` : '')
+      + (army.plan > army.ready + army.queued ? ` · ${army.plan - army.ready - army.queued} birlik eksik` : '');
+    armyChip.title = armyDetails;
+    armyChip.setAttribute('aria-label', `${armyDetails}. Birlik ekranını aç.`);
+    armyChip.classList.toggle('fh-army-full', raiding >= army.capacity);
+    const shieldLeft = protectionLeftMs(s, now());
+    const shieldActive = shieldLeft > 0;
+    shieldN.textContent = shieldActive ? fmtDur(shieldLeft / 1000) : 'Yok';
+    shieldChip.title = shieldActive
+      ? `Başlangıç kalkanı · ${fmtDur(shieldLeft / 1000)} kaldı`
+      : 'Başlangıç kalkanı sona erdi';
+    shieldChip.setAttribute('aria-label', shieldActive
+      ? `Başlangıç kalkanı ${fmtDur(shieldLeft / 1000)} daha etkin. Dünya haritasını aç.`
+      : 'Başlangıç kalkanı sona erdi. Dünya haritasını aç.');
+    shieldChip.classList.toggle('fh-shield-on', shieldActive);
+    shieldChip.classList.toggle('fh-shield-off', !shieldActive);
     rGold.set(m.gold.value, m.gold.frac, m.gold.cap);
     rEss.set(m.essence, Math.min(1, m.essence / 300));
     rGem.set(m.gems, Math.min(1, m.gems / 100));
@@ -771,6 +809,22 @@ function mountFarm(root: HTMLElement): () => void {
   const offDone = on<string[]>('buildingDone', ids => {
     const s = getSave();
     for (const id of ids ?? []) { const b = s.farm.buildings.find(x => x.id === id); if (b) { const c = centerOf(b); float(c.x, c.y, buildingHeight(b.kind, b.level) + 0.4, 'Hazır!', '#BFF2A8'); sfx('buildComplete'); } }
+  });
+  const offTraining = on<string[]>('trainingDone', ids => {
+    const done = ids?.length ?? 0;
+    if (!done) return;
+    const barracks = getSave().farm.buildings.find(b => b.kind === 'shelter' && b.level >= 1);
+    if (barracks) {
+      const c = centerOf(barracks);
+      float(c.x, c.y, buildingHeight(barracks.kind, barracks.level) + 0.65, done > 1 ? `${done} birlik hazır!` : 'Birlik hazır!', '#B9D8FF');
+    }
+    armyChip.classList.remove('bump');
+    void armyChip.offsetWidth;
+    armyChip.classList.add('bump');
+    sfx('trainingComplete');
+    haptic([0, 16, 42, 22]);
+    shell.toast(done > 1 ? `${done} birlik eğitimi tamamlandı.` : 'Birlik eğitimi tamamlandı.', 'ok');
+    refreshHud();
   });
   refreshHud(); refreshSel(); refreshPlace();
 
@@ -1115,7 +1169,7 @@ function mountFarm(root: HTMLElement): () => void {
   }
 
   return () => {
-    stop(); ro.disconnect(); offStore(); offTick(); offDone();
+    stop(); ro.disconnect(); offStore(); offTick(); offDone(); offTraining();
     openFarmShop = null; goFarmHome = null; openFarmDecorInventory = null;
     shell.setChrome({ top: true, tabs: true });
   };
