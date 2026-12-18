@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" role="img" aria-label="Gezgin tüccarın renkli lama kervanı">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#8ec6ad"/><stop offset="1" stop-color="#e8d69c"/></linearGradient>
+    <linearGradient id="ground" x2="0" y2="1"><stop stop-color="#b2a05b"/><stop offset="1" stop-color="#74633d"/></linearGradient>
+    <linearGradient id="wool" x2="0" y2="1"><stop stop-color="#fff0cb"/><stop offset="1" stop-color="#d6b98b"/></linearGradient>
+    <linearGradient id="blanket" x2="0" y2="1"><stop stop-color="#d95e53"/><stop offset="1" stop-color="#8e3445"/></linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <rect width="720" height="250" rx="24" fill="url(#sky)"/>
+  <path d="M0 135 95 72l78 51 92-88 105 101 87-70 94 62 80-46 89 55v113H0Z" fill="#678b61" opacity=".75"/>
+  <path d="M0 165 120 120l105 40 104-58 115 65 112-49 164 54v78H0Z" fill="#78965a"/>
+  <g fill="#41684a" opacity=".8"><path d="m38 146 21-48 22 48Zm-7 0h55v13H31ZM640 142l24-56 24 56Zm-7 0h63v14h-63Z"/><path d="m126 130 18-40 19 40Zm-6 0h49v11h-49Z"/></g>
+  <path d="M0 190q150-42 298 0t422-3v63H0Z" fill="url(#ground)"/>
+  <path d="M0 211q170-34 325 0t395-8" fill="none" stroke="#d7bd79" stroke-width="5" stroke-linecap="round" opacity=".65"/>
+  <g opacity=".23" filter="url(#shadow)" fill="#2e261d"><ellipse cx="344" cy="211" rx="180" ry="17"/><ellipse cx="590" cy="213" rx="66" ry="12"/></g>
+  <!-- rear llama -->
+  <g transform="translate(460 65) scale(.64)">
+    <path d="M82 118q-22-10-24 12l-1 48h15l9-35 27 8 7 28h15l-4-48q-16-24-44-13Z" fill="#987356" stroke="#5f4738" stroke-width="5"/>
+    <ellipse cx="115" cy="117" rx="62" ry="41" fill="#e5c99d" stroke="#795b43" stroke-width="5"/>
+    <path d="M150 105q8-47 26-60l9-30 13 31q12 3 20 19l-4 35q-10 27-36 28Z" fill="#ead1a8" stroke="#795b43" stroke-width="5"/>
+    <path d="m174 47 1-31 12 22m20 27 3-35 10 30" fill="#d0a77d" stroke="#795b43" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="194" cy="79" r="4" fill="#382c29"/><ellipse cx="211" cy="99" rx="13" ry="8" fill="#cf9b91"/>
+    <path d="M71 110q41-26 90 5l-9 42q-48 15-81-9Z" fill="#418a78" stroke="#315b4f" stroke-width="5"/>
+    <path d="m84 119 54 25m-42-37 52 23" stroke="#efc86d" stroke-width="6"/>
+  </g>
+  <!-- front llama -->
+  <g transform="translate(190 24)">
+    <path d="M120 151q-24-13-29 14l-5 59h18l12-42 36 5 8 37h18l-1-60q-17-27-57-13Z" fill="#a27a57" stroke="#674c39" stroke-width="6"/>
+    <path d="M228 145q25-14 34 10l9 69h-18l-16-46-36 4-7 42h-18l4-64q18-26 48-15Z" fill="#a27a57" stroke="#674c39" stroke-width="6"/>
+    <ellipse cx="175" cy="130" rx="112" ry="67" fill="url(#wool)" stroke="#87664a" stroke-width="6"/>
+    <path d="M250 125q-2-59 26-91l12-30 18 37q24 9 28 39l-8 48q-15 39-50 39Z" fill="url(#wool)" stroke="#87664a" stroke-width="6"/>
+    <path d="m279 39 2-33 16 27m22 21 8-35 10 31" fill="#d5b58a" stroke="#87664a" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M269 62q13-16 26-1m14 2q13-14 25 2" fill="none" stroke="#977459" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="284" cy="84" r="5" fill="#3c2e28"/><circle cx="320" cy="84" r="5" fill="#3c2e28"/>
+    <ellipse cx="304" cy="109" rx="24" ry="16" fill="#d79d91" stroke="#a66c65" stroke-width="3"/>
+    <path d="M294 115q10 9 20 0" fill="none" stroke="#744c46" stroke-width="3" stroke-linecap="round"/>
+    <!-- colourful woven saddle -->
+    <path d="M79 105q92-42 177 5l-11 79q-76 35-155-4Z" fill="url(#blanket)" stroke="#743346" stroke-width="6"/>
+    <path d="M91 116q74-30 153 2m-151 19q76-30 150 2m-143 20q71-25 135 1" fill="none" stroke="#efc86d" stroke-width="8"/>
+    <path d="m118 108 0 75m48-86 0 96m49-84-1 72" stroke="#f1dc9c" stroke-width="4" opacity=".8"/>
+    <!-- little travel packs -->
+    <rect x="58" y="65" width="49" height="48" rx="9" fill="#9c623e" stroke="#69432d" stroke-width="5"/>
+    <rect x="67" y="54" width="35" height="18" rx="5" fill="#d6a35d" stroke="#69432d" stroke-width="4"/>
+    <path d="M81 67v38m-18-20h39" stroke="#f0d28a" stroke-width="4"/>
+    <rect x="205" y="60" width="48" height="45" rx="8" fill="#486c65" stroke="#304942" stroke-width="5"/>
+    <path d="M229 61v43m-21-22h44" stroke="#d9bc76" stroke-width="4"/>
+    <path d="M57 102q-22 8-27 28m225-23q23 3 34 19" fill="none" stroke="#6f4936" stroke-width="6"/>
+    <g fill="#f3d783"><circle cx="76" cy="117" r="5"/><circle cx="238" cy="118" r="5"/></g>
+  </g>
+  <!-- friendly traveling merchant silhouette -->
+  <g transform="translate(566 82)">
+    <path d="M29 75q-22 9-20 43l-4 42h16l13-38 17 4 3 34h16l-2-55q-7-34-39-30Z" fill="#354b55" stroke="#23363e" stroke-width="5"/>
+    <path d="M20 35q7-25 30-20 19 6 18 27l-10 24-34-2Z" fill="#b9805a" stroke="#704934" stroke-width="5"/>
+    <path d="M11 37q20-23 57-5l-3-19q-36-23-58 11Z" fill="#8d493d" stroke="#63372f" stroke-width="5"/>
+    <path d="M25 65q19 7 35-1l8 23-44 0Z" fill="#c2a45f"/>
+    <path d="M67 79q26-14 30-42" fill="none" stroke="#795638" stroke-width="7" stroke-linecap="round"/>
+    <path d="M94 35v132" stroke="#795638" stroke-width="7" stroke-linecap="round"/>
+    <path d="M18 103 0 145m59-37 24 36" stroke="#b9805a" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="43" cy="43" r="3.5" fill="#362a26"/>
+  </g>
+  <!-- sparkles -->
+  <g fill="#fff0b3"><path d="m385 36 5 14 14 5-14 5-5 14-5-14-14-5 14-5Z"/><path d="m112 72 4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/><circle cx="430" cy="112" r="4"/></g>
+</svg>
