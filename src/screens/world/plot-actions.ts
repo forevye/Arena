@@ -43,7 +43,10 @@ export function openLandDevelopment(id: string, onDone: () => void): void {
       sheet.close(); sfx('build'); haptic(14); onDone();
       shell.toast(`${def.name} kuruldu · ${fmtNum(result.cost ?? def.cost)} altın`, 'ok');
     } });
-    body.appendChild(h('div', { class: 'wd-dev-option' }, h('p', { class: 'wd-hint' }, def.description), button));
+    const preview = h('div', { class: `wd-dev-preview wd-dev-preview-${def.id}`, 'aria-hidden': 'true' },
+      h('span', { class: 'wd-dev-preview-art' }, def.icon),
+      h('b', { class: 'wd-dev-preview-title' }, def.name));
+    body.appendChild(h('div', { class: 'wd-dev-option' }, preview, h('p', { class: 'wd-hint' }, def.description), button));
   }
 }
 
