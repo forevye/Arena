@@ -1,4 +1,4 @@
-/* LANETLİ HİSAR EKRANI — tam ekran hisar + HUD. Düzen: sol-üst oyuncu, sağ-üst kaynaklar, sol-alt SALDIR, sağ-alt MAĞAZA. */
+/* LANETLİ HİSAR EKRANI — tam ekran hisar + HUD. Düzen: üstte tek satır kaynaklar (ikon + kısa sayı + "+"), altında çipler; sağda 3 küçük araç; altta kabuğun 5'li gezinmesi. */
 /* Hisar renkleri bu ekranın kendi değişkenleridir (kit tokens.css'e dokunmaz). Mağaza ve bilgi penceresi ekranın dışında açıldığı için onlara da tanımlıdır. */
 .farm, .shop-grid, .info {
   --hs-void: #120E18; --hs-stone-1: #5A5070; --hs-stone-2: #3A3250; --hs-stone-3: #241E34;
@@ -8,54 +8,51 @@
 .farm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .farm-canvas:active { cursor: grabbing; }
 .fh { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-.fh > *, .fh-tl > * { pointer-events: auto; }
-.fh-tl { position: absolute; top: calc(var(--safe-t) + 8px); left: 8px; width: min(52%, 206px); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+/* Kapsayıcılar tıklamayı geçirir; yalnızca düğmeler yakalar (harita kaydırması çipler/boşluklar altında kesilmesin). */
+.fh-top > *, .fh-tools > *, .fh-sel, .fh-place { pointer-events: auto; }
 
-/* oyuncu kartı */
-.fh-player { display: flex; align-items: center; height: 46px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font-family: inherit; }
-.fh-lvl { position: relative; z-index: 1; flex: 0 0 auto; width: 46px; height: 46px; display: grid; place-items: center; border: 3px solid var(--ink); border-radius: 13px;
-  background: linear-gradient(#B488E8, #6A3F9E); box-shadow: inset 0 2px 0 rgba(255,255,255,.45), 0 3px 0 rgba(0,0,0,.35); }
-.fh-lvl-star { position: absolute; inset: 3px; width: auto; height: auto; opacity: .35; }
-.fh-lvl-n { position: relative; font-size: 1.15rem; font-weight: 800; line-height: 1; }
-.fh-plate { flex: 1 1 auto; min-width: 0; margin-left: -8px; padding: 4px 10px 4px 14px; display: flex; flex-direction: column; gap: 4px;
-  background: rgba(18,14,26,.84); border: 2.5px solid var(--ink); border-left: 0; border-radius: 0 12px 12px 0; box-shadow: 0 3px 0 rgba(0,0,0,.3); }
-.fh-plate b { color: #fff; font-size: .9rem; line-height: 1; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
-.fh-plate .bar { height: 10px; border-width: 2px; border-radius: 6px; }
-.fh-chips { display: flex; gap: 6px; flex-wrap: wrap; }
-.fh-chip { height: 30px; font-size: .88rem; }
+/* ÜST SATIR: oyuncu rozeti + 3 kaynak (ikon + kısa sayı + "+"). Her düğme ≥ 44px. */
+.fh-top { position: absolute; top: calc(var(--safe-t) + 8px); left: 8px; right: 8px; display: grid; grid-template-columns: 46px repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center; pointer-events: none; }
+.fh-badge { --xp: 0; position: relative; width: 46px; height: 46px; padding: 3px; border: 0; border-radius: 50%; cursor: pointer; font-family: inherit;
+  background: conic-gradient(#6CCBF5 calc(var(--xp) * 1%), rgba(18,14,26,.84) 0); box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.fh-badge:active { transform: translateY(2px); }
+.fh-badge-in { position: relative; display: grid; place-items: center; width: 100%; height: 100%; border: 2.5px solid var(--ink); border-radius: 50%;
+  background: linear-gradient(#B488E8, #6A3F9E); box-shadow: inset 0 2px 0 rgba(255,255,255,.4); }
+.fh-lvl-star { position: absolute; inset: 4px; width: auto; height: auto; opacity: .35; }
+.fh-badge-n { position: relative; font-size: 1.05rem; font-weight: 800; line-height: 1; }
 
-/* kaynak çubukları */
-.fh-resbox { position: absolute; top: calc(var(--safe-t) + 8px); right: 10px; display: flex; flex-direction: column; gap: 7px; width: min(38%, 150px); }
-.fh-res { position: relative; height: 28px; padding: 0 34px 0 8px; display: flex; align-items: center; justify-content: flex-end; overflow: visible;
-  background: rgba(18,14,26,.84); border: 2.5px solid var(--ink); border-radius: 15px; box-shadow: 0 3px 0 rgba(0,0,0,.3); color: #fff; font-weight: 800; font-size: .95rem; }
-.fh-res > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 12px; opacity: .55; transition: width .3s; }
-.fh-res.gold > i { background: linear-gradient(#FFE27A, #F2A71B); }
-.fh-res.essence > i { background: linear-gradient(#D6B2FF, #8D58C8); }
-.fh-res.gem > i { background: linear-gradient(#8ADBF7, #2F95D6); }
-.fh-res > span { position: relative; text-shadow: 0 2px 0 rgba(0,0,0,.6); }
-.fh-res-ico { position: absolute; right: -6px; top: 50%; width: 34px; height: 34px; transform: translateY(-50%); filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); }
+.fh-res { position: relative; height: 44px; min-width: 0; padding: 0 5px 0 4px; display: flex; align-items: center; gap: 2px; overflow: hidden; cursor: pointer; font-family: inherit;
+  background: rgba(18,14,26,.86); border: 2.5px solid var(--ink); border-radius: 22px; box-shadow: 0 3px 0 rgba(0,0,0,.3); color: #fff; font-weight: 800; }
+.fh-res:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0,0,0,.3); }
+.fh-res > i { position: absolute; left: 0; bottom: 0; height: 4px; width: 0; border-radius: 0 2px 2px 0; transition: width .3s; opacity: .95; }
+.fh-res.gold > i { background: #F2A71B; }
+.fh-res.essence > i { background: #A66BE0; }
+.fh-res.gem > i { background: #2F95D6; }
+.fh-res-ico { flex: 0 0 auto; width: 24px; height: 24px; filter: drop-shadow(0 2px 0 rgba(0,0,0,.35)); }
+.fh-res .num { flex: 1 1 auto; min-width: 0; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: -.02em;
+  font-size: clamp(.72rem, 3.3vw, .92rem); text-shadow: 0 2px 0 rgba(0,0,0,.6); }
+.fh-res-plus { flex: 0 0 auto; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: linear-gradient(#7BDB66, #3FA23F);
+  border: 2px solid var(--ink); color: #fff; font-size: .85rem; line-height: 1; font-weight: 900; box-shadow: inset 0 1px 0 rgba(255,255,255,.45); }
 
-/* sol kısayol rayı */
-.fh-rail { position: absolute; left: 8px; top: calc(var(--safe-t) + 112px); display: flex; flex-direction: column; gap: 8px; }
-.fh-rbtn { position: relative; width: 52px; height: 56px; padding: 3px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer;
+/* İKİNCİ SATIR: küçük bilgi çipleri (kupa · inşaatçı · mevsim) — tek satır, sağdaki araçlara taşmaz */
+.fh-chips { position: absolute; top: calc(var(--safe-t) + 62px); left: 8px; right: 66px; display: flex; gap: 6px; flex-wrap: nowrap; overflow: hidden; pointer-events: none; }
+.fh-chip { flex: 0 0 auto; height: 28px; padding: 0 9px; font-size: .8rem; }
+
+/* SAĞ ARAÇ SÜTUNU: yalnızca 3 küçük düğme */
+.fh-tools { position: absolute; right: 8px; top: calc(var(--safe-t) + 62px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.fh-tool { position: relative; width: 48px; height: 52px; padding: 2px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; cursor: pointer;
   border: 3px solid var(--ink); border-radius: 14px; background: linear-gradient(var(--hs-stone-1), var(--hs-stone-2)); color: #fff; font-family: inherit;
   box-shadow: inset 0 2px 0 rgba(255,255,255,.4), 0 3px 0 rgba(0,0,0,.4); }
-.fh-rbtn:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255,255,255,.4), 0 1px 0 rgba(0,0,0,.4); }
-.fh-rbtn .icon { width: 28px; height: 28px; }
-.fh-rbtn small { font-size: .62rem; font-weight: 800; text-shadow: 0 1px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
-.fh-rbtn.has-dot::after { content: ''; position: absolute; top: -5px; right: -5px; width: 16px; height: 16px; border-radius: 50%; background: var(--red); border: 2.5px solid var(--ink); animation: pulse 1.2s ease-in-out infinite; }
+.fh-tool:active { transform: translateY(2px); box-shadow: inset 0 2px 0 rgba(255,255,255,.4), 0 1px 0 rgba(0,0,0,.4); }
+.fh-tool-ico { height: 26px; display: grid; place-items: center; font-size: 1.3rem; line-height: 1; }
+.fh-tool-ico .icon { width: 26px; height: 26px; }
+.fh-tool small { font-size: .6rem; font-weight: 800; text-shadow: 0 1px 0 var(--ink), 0 -1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
+.fh-home-btn { background: linear-gradient(#FFDD55, #F4A21E); animation: slideUp .2s ease-out; }
+.fh-home-btn small { color: #fff; }
 
-/* alt köşe büyük düğmeler */
-.fh-bottom { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: space-between; padding: 0 10px; pointer-events: none; }
-.fh-bottom.hidden { display: none; }
-.fh-big { pointer-events: auto; width: 92px; height: 88px; padding: 4px 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
-  border: 3px solid var(--ink); border-radius: 20px; font-family: inherit; font-weight: 800; font-size: .95rem; letter-spacing: .03em;
-  box-shadow: inset 0 3px 0 rgba(255,255,255,.4), inset 0 -5px 0 rgba(0,0,0,.18), 0 5px 0 var(--ink); transition: transform .06s; }
-.fh-big:active { transform: translateY(3px); box-shadow: inset 0 3px 0 rgba(255,255,255,.4), inset 0 -3px 0 rgba(0,0,0,.18), 0 2px 0 var(--ink); }
-.fh-big.attack { background: linear-gradient(#E4584C, #8E1F26); }
-.fh-big.shop { background: linear-gradient(#A67EE0, #5A3598); }
-.fh-big-ico { width: 44px; height: 44px; filter: drop-shadow(0 3px 0 rgba(0,0,0,.3)); }
-.fh-big span.txt-outline-sm { font-size: .95rem; }
+/* ARSA PANELİ KONUMU (kart stili world.css'te, Harita ekranıyla ortak) */
+.fh-plot-host { position: absolute; left: 8px; right: 8px; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
+.fh-plot-host.hidden { display: none; }
 
 /* seçim / yerleştirme çubukları */
 .fh-sel, .fh-place { position: absolute; left: 8px; right: 8px; bottom: 10px; padding: 8px 10px 10px; border: 3px solid var(--ink); border-radius: 18px;
@@ -65,7 +62,7 @@
 /* Uzun hisar adları (ör. Karanlık Klan Salonu) 320 px'te kesilmesin: en çok 2 satıra sarar. */
 .fh-stitle b { color: #fff; font-size: 1.05rem; line-height: 1.05; text-shadow: 0 2px 0 rgba(0,0,0,.5); flex: 1 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .fh-stitle .pill { flex: 0 0 auto; white-space: nowrap; }
-.fh-info, .fh-sclose { flex: 0 0 auto; width: 36px !important; min-width: 36px !important; min-height: 36px !important; }
+.fh-info, .fh-sclose { flex: 0 0 auto; width: 44px !important; min-width: 44px !important; min-height: 44px !important; }
 .fh-sacts { display: flex; gap: 8px; align-items: stretch; }
 .fh-sacts > .btn { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 0; padding: .25em .4em; min-height: 52px; }
 .fh-sacts > .btn .icon { width: 1.5em; height: 1.5em; }
@@ -78,7 +75,7 @@
 .fh-pinfo b { color: #fff; font-size: 1rem; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
 .fh-pinfo small { color: var(--hs-bone); font-size: .76rem; font-weight: 800; line-height: 1.15; }
 .fh-pinfo small.bad { color: #FFD0C9; }
-.fh-place .btn-round { width: 46px; min-width: 46px; min-height: 46px; flex: 0 0 auto; }
+.fh-place .btn-round { width: 48px; min-width: 48px; min-height: 48px; flex: 0 0 auto; }
 
 /* mağaza */
 .shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -112,3 +109,9 @@
 /* Hisar alanı genişletme kartı */
 .shop-expansion { border-color: #8A5CCB; background: linear-gradient(135deg, #4A2F7C, #241E34); }
 .shop-expansion-art { display: grid; place-items: center; min-height: 76px; border-radius: 12px; color: #D6B2FF; font-size: 42px; font-weight: 900; text-shadow: 0 2px 0 #34222B; background: radial-gradient(circle, rgba(176, 124, 255, .32), rgba(176, 124, 255, .05)); }
+
+/* Mağaza / Düzenle pencerelerindeki üst satırlar */
+.shop-links, .fh-style-row { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+.shop-links .btn { flex: 1 1 0; min-height: 44px; }
+.fh-style-row { justify-content: space-between; padding: 2px 4px; color: var(--ink); font-weight: 800; }
+.fh-style-row .btn { min-height: 44px; }

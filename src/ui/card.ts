@@ -9,6 +9,8 @@ export interface CardOpts {
   /** Kart genişliği (px). Varsayılan 92. Yazı ve süsler buna göre ölçeklenir. */
   width?: number;
   level?: number;
+  /** Yalnızca illüstrasyonun görsel evrim seviyesi ("Sv" rozeti göstermeden); verilmezse `level` kullanılır. */
+  artLevel?: number;
   /** Yükseltme için toplanan kopya: gösterilirse çubuk çıkar */
   copies?: { have: number; need: number | null };
   locked?: boolean;
@@ -28,7 +30,7 @@ export function cardEl(id: string, o: CardOpts = {}): HTMLDivElement {
   const cls = ['card', 'r-' + def.rarity, def.kind === 'spell' ? 'spell' : '', o.locked ? 'locked' : '', o.selected ? 'sel' : '', o.dim ? 'dim' : '', o.mini ? 'card-mini' : ''].filter(Boolean).join(' ');
   const el = h('div', { class: cls, role: o.onClick ? 'button' : 'img', 'aria-label': `${def.name}, ${RARITIES[def.rarity].name}`, dataset: { card: id } });
   if (o.width) el.style.setProperty('--cw', o.width + 'px');
-  el.appendChild(h('div', { class: 'art' }, h('img', { src: getCardArtUrl(id), alt: '', draggable: 'false', loading: 'eager' })));
+  el.appendChild(h('div', { class: 'art' }, h('img', { src: getCardArtUrl(id, o.artLevel ?? o.level), alt: '', draggable: 'false', loading: 'eager' })));
   if (!o.hideCost) el.appendChild(h('div', { class: 'cost' }, String(def.cost)));
   if (o.level != null && !o.locked) el.appendChild(h('div', { class: 'lvl' }, 'Sv ' + o.level));
   if (o.copies && !o.locked) {

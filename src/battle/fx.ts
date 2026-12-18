@@ -36,6 +36,13 @@ export class Fx {
   /** `low`: düşük kalite (az parçacık). `still`: azaltılmış hareket (sarsıntı yok). */
   constructor(seed: number, private low: boolean, private still: boolean) { this.rnd = mulberry32((seed ^ 0x5f3759df) >>> 0); }
 
+  /** Otomatik grafik kalitesi savaş sürerken değişirse parçacık bütçesini de güncelle. */
+  setLow(value: boolean): void {
+    this.low = value;
+    if (value && this.parts.length > 80) this.parts.length = 80;
+    if (value && this.nums.length > 8) this.nums.splice(0, this.nums.length - 8);
+  }
+
   private add(p: Part): void { if (this.parts.length < (this.low ? 80 : 220)) this.parts.push(p); }
 
   burst(kind: Exclude<Kind, 'ring'>, x: number, y: number, z: number, n: number, color: string, speed = 2, r = 0.09): void {
@@ -70,9 +77,19 @@ export class Fx {
         if (p.z < 0) { p.z = 0; p.vz = 0; p.vx *= 0.6; p.vy *= 0.6; }
       } else { p.vx *= 0.92; p.vy *= 0.92; }
     }
-    this.parts = this.parts.filter(p => p.age < p.life);
-    for (const n of this.nums) { n.age += dt; n.z += dt * 1.3; }
-    this.nums = this.nums.filter(n => n.age < 0.8);
+    // filter() her karede yeni dizi üretirdi; yerinde sıkıştırma mobil GC dalgalanmasını azaltır.
+    let write = 0;
+    for (let i = 0; i < this.parts.length; i++) {
+      const p = this.parts[i];
+      if (p.age < p.life) this.parts[write++] = p;
+    }
+    this.parts.length = write;
+    write = 0;
+    for (let i = 0; i < this.nums.length; i++) {
+      const n = this.nums[i]; n.age += dt; n.z += dt * 1.3;
+      if (n.age < 0.8) this.nums[write++] = n;
+    }
+    this.nums.length = write;
   }
 
   offset(): { x: number; y: number } {

@@ -8,6 +8,7 @@ import { botTag, icon } from '../ui/widgets';
 import { cardEl } from '../ui/card';
 import { fmtClock, fmtNum } from '../ui/format';
 import { haptic, sfx } from '../app/audio';
+import { resolveQuality } from '../app/perf';
 import type { Handle } from '../app/shell';
 import { applyView, panBy, zoomAt, type View } from '../app/pure/farmview';
 import { animalScale, drawAnimalSprite, drawSpellFx, getCardArtUrl, type AnimalAnim } from '../art';
@@ -36,6 +37,8 @@ const TOUCH_LIFT = 38;
 const HOLD_MS = 320, REPEAT_MS = 230;
 
 type Spot = { x: number; y: number };
+interface RubbleStone { x: number; y: number; s: number; h: number; c: string }
+type RaidDrawEntry = { k: number; kind: 'decor'; value: SceneryItem } | { k: number; kind: 'building'; value: RaidBuilding } | { k: number; kind: 'unit'; value: RaidUnit };
 type Pick = { kind: 'troop' | 'spell'; id: string };
 interface CardDrag { pointer: number; pick: Pick; prev: Pick | null; sx: number; sy: number; moved: boolean; reselect: boolean; touch: boolean }
 interface Gesture { pointer: number; sx: number; sy: number; lx: number; ly: number; moved: boolean; held: boolean }
@@ -90,10 +93,15 @@ export class RaidView {
   private smokeClock = 0;
   private shownStars = 0;
   private readonly facing = new Map<number, { rx: number; f: 1 | -1 }>();
+  private readonly rubbleCache = new Map<string, RubbleStone[]>();
+  private readonly sceneEntries: RaidDrawEntry[] = [];
+  private readonly wallKeys = new Set<string>();
+  private renderTier: 'low' | 'medium' | 'high' = 'medium';
 
   constructor(private readonly sim: RaidSim, private readonly setup: RaidSetup, private readonly o: RaidViewOpts) {
     this.ctx = this.canvas.getContext('2d')!;
-    this.fx = new Fx(setup.seed, o.quality === 'low', o.reducedMotion);
+    this.renderTier = resolveQuality(o.quality);
+    this.fx = new Fx(setup.seed, this.renderTier === 'low', o.reducedMotion);
     this.defense = setup.mode === 'defense';
     this.side = this.defense ? 1 : 0;
     this.bounds = farmBounds(this.defense ? o.areaLevel ?? 0 : 0);
@@ -162,6 +170,7 @@ export class RaidView {
   destroy(): void {
     this.stopLoop?.(); this.stopLoop = null;
     this.stopHold();
+    this.rubbleCache.clear(); this.facing.clear(); this.pointers.clear();
     clearTimeout(this.endTimer);
     this.observer?.disconnect(); this.observer = null;
     this.notice.destroy(); this.banner.destroy();
@@ -171,27 +180,34 @@ export class RaidView {
   /* ── kamera ── */
 
   private resize(): void {
-    this.size = fitCanvas(this.canvas, this.o.quality === 'low' ? 1 : 2);
+    this.renderTier = resolveQuality(this.o.quality);
+    this.fx.setLow(this.renderTier === 'low');
+    const dprCap = this.renderTier === 'low' ? 1 : this.renderTier === 'medium' ? 1.45 : 2;
+    this.size = fitCanvas(this.canvas, dprCap);
     const { w, h: height } = this.size;
-    // tüm 16×16 harita: genişlik (16+16)·cos45 ≈ 22,6 kare; yükseklik ≈ 11,3 + yapı payı
-    this.fitAll = Math.max(4, Math.min(w / 23.2, height / 14.2));
+    // Tam 16×16 alanı + kule/duvar payı. Eski sabit oran kısa ekranlarda alanı kırpıyordu.
+    const span = (RAID.gridW + RAID.gridH) / Math.SQRT2;
+    const widthUnits = span + 1.8;
+    const heightUnits = span * this.cam.sinElev + 4.8;
+    this.fitAll = Math.max(0.1, Math.min(w / widthUnits, height / heightUnits) * 0.965);
     this.view = this.userView ? this.clamp(this.view) : this.homeView();
     this.applyCam();
     this.bgKey = ''; this.groundKey = '';
   }
 
-  /** Açılış görünümü: yapı alanı ekrana sığar (halkanın yan köşeleri kaydırılarak görülür). */
+  /** Açılış görünümü: tüm oyun alanı ve savunma yapıları güvenli kenar payıyla görünür. */
   private homeView(): View {
-    const { min, max } = this.bounds, span = max - min;
-    const scale = Math.max(this.fitAll, Math.min(this.size.w / (span * Math.SQRT2 + 0.9), this.size.h / (span * Math.SQRT1_2 + 3)));
-    const c = (min + max) / 2 - 0.6; // yapı yükseklikleri için biraz yukarıdan ortala
-    return { scale, cx: c, cy: c };
+    const c = RAID.gridW / 2 - 0.6;
+    return { scale: this.fitAll, cx: c, cy: c };
   }
 
   private clamp(v: View): View {
-    const scale = Math.min(this.fitAll * 3.2, Math.max(this.fitAll, v.scale));
+    const raw = Number.isFinite(v.scale) ? v.scale : this.fitAll;
+    const scale = Math.min(this.fitAll * 3.2, Math.max(this.fitAll, raw));
     const lo = 2, hi = RAID.gridW - 2;
-    return { scale, cx: Math.min(hi, Math.max(lo, v.cx)), cy: Math.min(hi, Math.max(lo, v.cy)) };
+    const cx = Number.isFinite(v.cx) ? Math.min(hi, Math.max(lo, v.cx)) : RAID.gridW / 2 - 0.6;
+    const cy = Number.isFinite(v.cy) ? Math.min(hi, Math.max(lo, v.cy)) : RAID.gridH / 2 - 0.6;
+    return { scale, cx, cy };
   }
 
   private applyCam(): void { applyView(this.cam, this.view, this.size.w, this.size.h); }
@@ -218,10 +234,18 @@ export class RaidView {
     for (const e of this.sim.drainEvents()) this.onEvent(e);
     this.ambient(dt);
     this.fx.update(dt);
+    this.syncQuality();
     this.draw();
     this.updateHud();
     const r = this.sim.result();
     if (r && !this.ended) this.finish(r);
+  }
+
+  /** Otomatik kalite bekçisi savaş tuvalini ve parçacık bütçesini gerçek zamanlı ayarlar. */
+  private syncQuality(): void {
+    const tier = resolveQuality(this.o.quality);
+    if (tier === this.renderTier) return;
+    this.resize();
   }
 
   /** Ağır hasarlı yapılardan duman. */
@@ -389,15 +413,19 @@ export class RaidView {
 
   private drawScene(): void {
     const { ctx, cam, sim } = this;
-    const buildings = sim.buildings;
-    const walls = new Set(buildings.filter(b => b.kind === 'fence' && !b.destroyed).map(b => `${b.x},${b.y}`));
-    const items: { k: number; draw: () => void }[] = [];
-    for (const d of this.decor) items.push({ k: cam.depth(d.x, d.y), draw: () => drawScenery(ctx, cam, d, this.setup.theme, this.t) });
-    // enkaz yerde düz durur: arka köşesine göre sıralanır ki birlikler üstünden geçsin
-    for (const b of buildings) items.push({ k: b.destroyed ? cam.depth(b.x, b.y) : cam.depth(b.x + b.w / 2, b.y + b.d / 2), draw: () => this.drawBuildingAt(b, walls) });
-    for (const u of sim.units) items.push({ k: this.unitKey(u, buildings), draw: () => this.drawUnit(u) });
+    const buildings = sim.buildings, items = this.sceneEntries, walls = this.wallKeys;
+    items.length = 0; walls.clear();
+    for (const b of buildings) if (b.kind === 'fence' && !b.destroyed) walls.add(`${b.x},${b.y}`);
+    for (const d of this.decor) items.push({ k: cam.depth(d.x, d.y), kind: 'decor', value: d });
+    // Enkaz yerde düz durur: arka köşesine göre sıralanır ki birlikler üstünden geçsin.
+    for (const b of buildings) items.push({ k: b.destroyed ? cam.depth(b.x, b.y) : cam.depth(b.x + b.w / 2, b.y + b.d / 2), kind: 'building', value: b });
+    for (const u of sim.units) items.push({ k: this.unitKey(u, buildings), kind: 'unit', value: u });
     items.sort((a, b) => a.k - b.k);
-    for (const item of items) item.draw();
+    for (const item of items) {
+      if (item.kind === 'decor') drawScenery(ctx, cam, item.value, this.setup.theme, this.t);
+      else if (item.kind === 'building') this.drawBuildingAt(item.value, walls);
+      else this.drawUnit(item.value);
+    }
   }
 
   /** Birim yapının arkasındaysa ondan önce, önündeyse sonra çizilir. */
@@ -433,14 +461,18 @@ export class RaidView {
   private drawRubble(b: RaidBuilding): void {
     const { ctx, cam } = this, wall = b.kind === 'fence';
     groundRect(ctx, cam, b.x + 0.08, b.y + 0.08, b.w - 0.16, b.d - 0.16, 'rgba(48,36,42,.72)', 'rgba(22,14,20,.75)', 1.5);
-    const rnd = mulberry32(hashStr(b.id));
-    const stones = Array.from({ length: wall ? 3 : Math.round(b.w * b.d) + 3 }, () => {
-      const s = wall ? 0.14 + rnd() * 0.12 : 0.22 + rnd() * 0.36;
-      return {
-        x: b.x + 0.12 + rnd() * Math.max(0.05, b.w - 0.24 - s), y: b.y + 0.12 + rnd() * Math.max(0.05, b.d - 0.24 - s), s,
-        h: 0.08 + rnd() * 0.3, c: rnd() < 0.35 ? '#6d4a39' : rnd() < 0.5 ? '#5d5664' : '#7d7482',
-      };
-    }).sort((p, q) => p.x + p.y - (q.x + q.y));
+    let stones = this.rubbleCache.get(b.id);
+    if (!stones) {
+      const rnd = mulberry32(hashStr(b.id));
+      stones = Array.from({ length: wall ? 3 : Math.round(b.w * b.d) + 3 }, () => {
+        const size = wall ? 0.14 + rnd() * 0.12 : 0.22 + rnd() * 0.36;
+        return {
+          x: b.x + 0.12 + rnd() * Math.max(0.05, b.w - 0.24 - size), y: b.y + 0.12 + rnd() * Math.max(0.05, b.d - 0.24 - size), s: size,
+          h: 0.08 + rnd() * 0.3, c: rnd() < 0.35 ? '#6d4a39' : rnd() < 0.5 ? '#5d5664' : '#7d7482',
+        };
+      }).sort((p, q) => p.x + p.y - (q.x + q.y));
+      this.rubbleCache.set(b.id, stones);
+    }
     for (const st of stones) box(ctx, cam, st.x, st.y, st.s, st.s * 0.8, st.h, st.c, { lw: 1 });
   }
 
@@ -554,7 +586,12 @@ export class RaidView {
     });
     const release = (e: PointerEvent, commit: boolean): void => {
       if (!this.pointers.delete(e.pointerId)) return;
-      if (this.pinch) { if (!this.pointers.size) this.pinch = null; return; }
+      if (this.pinch) {
+        this.pinch = null;
+        const remaining = [...this.pointers.entries()][0];
+        this.gesture = remaining ? { pointer: remaining[0], sx: remaining[1].x, sy: remaining[1].y, lx: remaining[1].x, ly: remaining[1].y, moved: true, held: false } : null;
+        return;
+      }
       const g = this.gesture;
       if (!g || g.pointer !== e.pointerId) return;
       this.gesture = null;

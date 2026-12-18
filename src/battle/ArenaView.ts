@@ -5,9 +5,10 @@ import { botTag, icon } from '../ui/widgets';
 import { cardEl } from '../ui/card';
 import { fmtClock } from '../ui/format';
 import { haptic, sfx } from '../app/audio';
+import { resolveQuality } from '../app/perf';
 import type { Handle } from '../app/shell';
 import { animalScale, drawAnimalSprite, drawSpellFx, getCardArtUrl, type AnimalAnim } from '../art';
-import { ArenaBackdrop, drawArenaTower } from '../art/arena';
+import { ArenaBackdrop, drawArenaTower, fitArenaCamera } from '../art/arena';
 import { makeArenaCamera, type IsoCamera } from '../iso/camera';
 import { groundCircle, groundRect } from '../iso/draw';
 import { ARENA, CARD_MAP } from '../../shared/rules/data';
@@ -22,6 +23,8 @@ const TOUCH_LIFT = 38;
 
 interface Drag { pointer: number; index: number; sx: number; sy: number; moved: boolean; reselect: boolean; touch: boolean }
 type Spot = { x: number; y: number };
+interface CameraPointer { x: number; y: number }
+type ArenaDrawEntry = { y: number; kind: 'tower'; value: ArenaTower } | { y: number; kind: 'unit'; value: ArenaUnit };
 
 const setText = (el: Element, v: string): void => { if (el.textContent !== v) el.textContent = v; };
 
@@ -43,6 +46,7 @@ export class ArenaView {
   private readonly energyEl: HTMLElement;
   private readonly segs: HTMLElement[] = [];
   private readonly slots: HTMLButtonElement[] = [];
+  private readonly drawOrder: ArenaDrawEntry[] = [];
   private readonly nextEl = h('div', { class: 'bv-nextcard' });
   private readonly totalReserve: number;
 
@@ -60,13 +64,19 @@ export class ArenaView {
   private t = 0;
   private countShown = 0;
   private countTime = 0;
+  private baseScale = 1;
+  private renderTier: 'low' | 'medium' | 'high' = 'medium';
+  private readonly cameraPointers = new Map<number, CameraPointer>();
+  private cameraGesture: { pointer: number; lx: number; ly: number } | null = null;
+  private cameraPinch: { dist: number; scale: number } | null = null;
   private lastPhase = '';
   private cardKeys: string[] = [];
   private nextKey = '';
 
   constructor(private readonly sim: ArenaSim, private readonly setup: ArenaSetup, private readonly o: BattleViewOpts) {
     this.ctx = this.canvas.getContext('2d')!;
-    this.fx = new Fx(setup.seed, o.quality === 'low', o.reducedMotion);
+    this.renderTier = resolveQuality(o.quality);
+    this.fx = new Fx(setup.seed, this.renderTier === 'low', o.reducedMotion);
     this.totalReserve = Object.values(setup.player.reserve).reduce((a, n) => a + n, 0);
 
     for (let i = 0; i < ARENA.energyMax; i++) this.segs.push(h('i', { class: 'bv-seg' }));
@@ -115,15 +125,45 @@ export class ArenaView {
   }
 
   private resize(): void {
-    this.size = fitCanvas(this.canvas, this.o.quality === 'low' ? 1 : 2);
+    this.renderTier = resolveQuality(this.o.quality);
+    this.fx.setLow(this.renderTier === 'low');
+    const dprCap = this.renderTier === 'low' ? 1 : this.renderTier === 'medium' ? 1.45 : 2;
+    this.size = fitCanvas(this.canvas, dprCap);
     const { w, h: height, dpr } = this.size;
-    const head = 2.9, foot = 0.45, side = 0.2; // kare birimi: üstte kale yüksekliği, altta can çubuğu payı
-    const rows = head + ARENA.h * this.cam.sinElev + foot;
-    this.cam.scale = Math.max(6, Math.min(w / (ARENA.w + side * 2), height / rows));
-    this.cam.ox = (w - ARENA.w * this.cam.scale) / 2;
-    this.cam.oy = (height - rows * this.cam.scale) / 2 + head * this.cam.scale;
+    // 4.75 birimlik kral kulesi ve can çubukları dahil tüm saha sığar.
+    fitArenaCamera(this.cam, w, height);
+    this.baseScale = this.cam.scale;
+    this.cameraPointers.clear(); this.cameraGesture = null; this.cameraPinch = null;
     this.backdrop?.dispose();
     this.backdrop = new ArenaBackdrop(this.setup.theme, this.cam, w, height, dpr);
+  }
+
+  /** Otomatik kalite bekçisi artık savaş ekranlarının canvas ve efekt bütçesini de yönetir. */
+  private syncQuality(): void {
+    const tier = resolveQuality(this.o.quality);
+    if (tier === this.renderTier) return;
+    this.resize();
+  }
+
+  private zoomArena(scale: number, sx: number, sy: number): void {
+    const next = Math.max(this.baseScale, Math.min(this.baseScale * 1.75, scale));
+    if (Math.abs(next - this.cam.scale) < 0.001) return;
+    const anchor = this.cam.unproject(sx, sy, 0);
+    this.cam.scale = next;
+    const projected = this.cam.project(anchor.x, anchor.y, 0);
+    this.cam.ox += sx - projected.x; this.cam.oy += sy - projected.y;
+    this.clampArenaCamera();
+  }
+
+  private clampArenaCamera(): void {
+    if (this.cam.scale <= this.baseScale * 1.001) {
+      this.cam.scale = this.baseScale;
+      fitArenaCamera(this.cam, this.size.w, this.size.h);
+      return;
+    }
+    const boardW = ARENA.w * this.cam.scale, boardH = ARENA.h * this.cam.sinElev * this.cam.scale;
+    this.cam.ox = Math.min(this.size.w * 0.42, Math.max(this.size.w * 0.58 - boardW, this.cam.ox));
+    this.cam.oy = Math.min(this.size.h * 0.42, Math.max(this.size.h * 0.58 - boardH, this.cam.oy));
   }
 
   private frame(dt: number): void {
@@ -133,6 +173,7 @@ export class ArenaView {
     this.sim.step(dt);
     for (const e of this.sim.drainEvents()) this.onEvent(e);
     this.fx.update(dt);
+    this.syncQuality();
     this.draw();
     this.updateHud();
     const r = this.sim.result();
@@ -259,11 +300,15 @@ export class ArenaView {
       if (u.state !== 'dead') groundCircle(ctx, cam, u.x, u.y, u.radius * 1.15, u.team === 0 ? 'rgba(84,184,242,.3)' : 'rgba(239,90,76,.3)', TEAM[u.team], 1.5);
     }
     // arena kamerasında derinlik = dünya y'si
-    const order = [
-      ...sim.towers.map(t => ({ y: t.y, draw: () => this.drawTower(t) })),
-      ...sim.units.map(u => ({ y: u.y, draw: () => this.drawUnit(u) })),
-    ].sort((a, b) => a.y - b.y);
-    for (const item of order) item.draw();
+    const order = this.drawOrder;
+    order.length = 0;
+    for (const tower of sim.towers) order.push({ y: tower.y, kind: 'tower', value: tower });
+    for (const unit of sim.units) order.push({ y: unit.y, kind: 'unit', value: unit });
+    order.sort((a, b) => a.y - b.y);
+    for (const item of order) {
+      if (item.kind === 'tower') this.drawTower(item.value);
+      else this.drawUnit(item.value);
+    }
     for (const p of sim.projectiles) drawProjectile(ctx, cam, p, this.muzzle(p));
     this.drawBars();
     this.fx.draw(ctx, cam);
@@ -389,24 +434,59 @@ export class ArenaView {
   private bindField(): void {
     const cv = this.canvas;
     cv.addEventListener('pointerdown', e => {
-      if (this.ended || this.selected == null || this.drag || e.button > 0) return;
+      if (this.ended || this.drag || e.button > 0) return;
       e.preventDefault();
       try { cv.setPointerCapture(e.pointerId); } catch { /* yok */ }
+      if (this.selected == null) {
+        const p = { x: e.clientX - cv.getBoundingClientRect().left, y: e.clientY - cv.getBoundingClientRect().top };
+        this.cameraPointers.set(e.pointerId, p);
+        if (this.cameraPointers.size >= 2) {
+          const [a, b] = [...this.cameraPointers.values()];
+          this.cameraPinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, scale: this.cam.scale };
+          this.cameraGesture = null;
+        } else this.cameraGesture = { pointer: e.pointerId, lx: p.x, ly: p.y };
+        return;
+      }
       this.fieldPointer = e.pointerId;
       this.aim = this.aimFrom(e, 0);
     });
     cv.addEventListener('pointermove', e => {
+      if (this.cameraPointers.has(e.pointerId) && this.selected == null) {
+        const r = cv.getBoundingClientRect(), p = { x: e.clientX - r.left, y: e.clientY - r.top };
+        this.cameraPointers.set(e.pointerId, p);
+        if (this.cameraPinch && this.cameraPointers.size >= 2) {
+          const [a, b] = [...this.cameraPointers.values()];
+          this.zoomArena(this.cameraPinch.scale * Math.hypot(a.x - b.x, a.y - b.y) / this.cameraPinch.dist, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        } else if (this.cameraGesture?.pointer === e.pointerId && this.cam.scale > this.baseScale * 1.001) {
+          this.cam.ox += p.x - this.cameraGesture.lx; this.cam.oy += p.y - this.cameraGesture.ly;
+          this.clampArenaCamera();
+        }
+        if (this.cameraGesture?.pointer === e.pointerId) { this.cameraGesture.lx = p.x; this.cameraGesture.ly = p.y; }
+        return;
+      }
       if (this.selected == null || this.drag) return;
       if (this.fieldPointer === e.pointerId || (this.fieldPointer == null && e.pointerType === 'mouse')) this.aim = this.aimFrom(e, 0);
     });
+    const releaseCamera = (e: PointerEvent): boolean => {
+      if (!this.cameraPointers.delete(e.pointerId)) return false;
+      if (this.cameraPinch) {
+        this.cameraPinch = null;
+        const remaining = [...this.cameraPointers.entries()][0];
+        this.cameraGesture = remaining ? { pointer: remaining[0], lx: remaining[1].x, ly: remaining[1].y } : null;
+        return true;
+      }
+      if (this.cameraGesture?.pointer === e.pointerId) this.cameraGesture = null;
+      return true;
+    };
     cv.addEventListener('pointerup', e => {
+      if (releaseCamera(e)) return;
       if (this.fieldPointer !== e.pointerId) return;
       this.fieldPointer = null;
       const a = this.aimFrom(e, 0);
       if (a && this.selected != null) this.tryPlay(this.selected, a);
       if (e.pointerType !== 'mouse') this.aim = null;
     });
-    cv.addEventListener('pointercancel', () => { this.fieldPointer = null; this.aim = null; });
+    cv.addEventListener('pointercancel', e => { if (!releaseCamera(e)) { this.fieldPointer = null; this.aim = null; } });
     cv.addEventListener('pointerleave', e => { if (this.fieldPointer == null && !this.drag && e.pointerType === 'mouse') this.aim = null; });
   }
 
