@@ -214,11 +214,11 @@ export function recordAttack(s: SaveData, id: string, now: number): void {
 
 /* ── Satın alınan ülke arazisinin işlevsel geliştirilmesi ── */
 export const LAND_DEVELOPMENTS: readonly { id: LandDevelopment; name: string; icon: string; cost: number; description: string }[] = [
-  { id: 'field', name: 'Tarım Alanı', icon: '🌾', cost: 550, description: 'Çiftliğine 2 yeni ekilebilir tarla parseli ekler.' },
-  { id: 'pasture', name: 'Mera', icon: '🐾', cost: 900, description: 'Hayvan kümesi, ahır, ağıl ve arı kovanı kurmanın önünü açar.' },
-  { id: 'workshop', name: 'Atölye Bölgesi', icon: '⚙️', cost: 1250, description: 'Her atölye tüm makine ve hayvan üretim sürelerini %2 azaltır.' },
-  { id: 'storage', name: 'Depo Bölgesi', icon: '📦', cost: 1000, description: 'Ambar kapasitesine kalıcı +50 ekler.' },
-  { id: 'decor', name: 'Kasaba Meydanı', icon: '🏡', cost: 700, description: 'Sipariş ve kervan teslimatlarında %3 ek altın getirir.' },
+  { id: 'field', name: 'Tarım Alanı', icon: '🌾', cost: 550, description: 'Çitli ekim yatakları, belirgin tohum sıraları ve servis patikası kurar; çiftliğine 2 yeni ekilebilir tarla parseli ekler.' },
+  { id: 'pasture', name: 'Mera', icon: '🐾', cost: 900, description: 'Ahşap çitli yeşil otlak, yemlik ve hayvan alanı oluşturur; hayvan kümesi, ahır, ağıl ve arı kovanı kurmanın önünü açar.' },
+  { id: 'workshop', name: 'Atölye Bölgesi', icon: '⚙️', cost: 1250, description: 'Kırmızı çatılı atölye, taş yol ve malzeme sandıkları kurar. Her atölye tüm makine ve hayvan üretim sürelerini %2 azaltır.' },
+  { id: 'storage', name: 'Depo Bölgesi', icon: '📦', cost: 1000, description: 'Ahşap ambar, sandıklar ve servis yolu kurar; ambar kapasitesine kalıcı +50 ekler.' },
+  { id: 'decor', name: 'Kasaba Meydanı', icon: '🏡', cost: 700, description: 'Süs havuzu, taş yürüyüş yolu, ağaçlar ve çiçek tarhlarıyla dinlenme bahçesi oluşturur; sipariş ve kervan teslimatlarında %3 ek altın getirir.' },
 ] as const;
 export function landDevelopmentOf(s: SaveData, id: string): LandDevelopment | null {
   return s.ext?.world.landUse?.[id] ?? null;

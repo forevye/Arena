@@ -10,12 +10,12 @@ import { armyTotal, checkDeck, sanitizeReserveToDeck, suggestReserve } from './r
 import { reconcileArmy } from './rules/training';
 import {
   ANIMAL_IDS, CROP_IDS, ITEM_IDS, MAX_FIELDS, MAX_SILO_LEVEL, START_FIELDS, defaultExt, siloCapacity,
-  FARM_PRODUCT_IDS, type AnimalId, type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState, type LandDevelopment, type LivestockPen, type ResearchId, type FarmAssetId, type FarmDecoration, type FarmHarvestId, type FarmBiome, type FarmCraftJob,
+  FARM_PRODUCT_IDS, type AnimalId, type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState, type LandDevelopment, type LivestockPen, type ResearchId, type FarmAssetId, type FarmDecoration, type FarmHarvestId, type FarmBiome, type FarmCraftJob, type WorkforceState, type ContractWorker, type WorkerSpecialty, type WorkerTask, type WanderingTrader, type TraderOffer,
 } from './contract/v3';
 
 export const SAVE_KEY = 'cc2';
 export const LEGACY_KEY = 'cc';
-export const CONTENT_REV = 5;
+export const CONTENT_REV = 6;
 export const BACKUP_KEY = 'cc2.bak';
 export const LEGACY_CARD_IDS: Readonly<Record<string, string>> = {
   goat: 'dreadguard', pig: 'sigil_mage', cow: 'oathknight', chicken: 'veilarcher', zebra: 'miregoblin', sheep: 'bonecaller', duck: 'plaguealchemist', horse: 'hellbrute', fox: 'shadeassassin', bear: 'obsidiangolem',
@@ -282,6 +282,49 @@ function cleanProgression(raw: unknown, fb: ExtState['progression']): ExtState['
   const researched = Array.isArray(raw.researched) ? Array.from(new Set(raw.researched.filter((x): x is ResearchId => typeof x === 'string' && RESEARCH_IDS.includes(x as ResearchId)))).slice(0, RESEARCH_IDS.length) : [];
   return { researched, event: { week: str(v.week, '', 16), harvests: int(v.harvests, 0, 0, 1e6), animalProducts: int(v.animalProducts, 0, 0, 1e6), goods: int(v.goods, 0, 0, 1e6), orders: int(v.orders, 0, 0, 1e6), wins: int(v.wins, 0, 0, 1e6), claimed: v.claimed === true } };
 }
+const WORKER_SPECIALTIES: readonly WorkerSpecialty[] = ['miner', 'builder', 'farmer'];
+const WORKER_TASKS: readonly WorkerTask[] = ['mine', 'construction', 'farm'];
+const WORKER_ASSETS: readonly FarmAssetId[] = ['cherry_tree', 'apple_tree', 'peach_tree', 'pear_tree', 'orange_tree', 'plum_tree', 'oak_tree', 'willow_tree', 'flower_bed', 'lavender_bed', 'river', 'waterfall', 'wood_bridge', 'stone_bridge', 'watermill', 'lily_pond', 'duck_pond', 'fountain', 'fishing_pier', 'stone_path', 'dirt_path', 'gravel_path', 'wood_walkway', 'spring_arch', 'summer_lantern', 'autumn_bale', 'winter_lights'];
+function cleanWorkforce(raw: unknown, fb: WorkforceState): WorkforceState {
+  if (!isObj(raw)) return fb;
+  const workers: ContractWorker[] = [];
+  const seen = new Set<string>();
+  if (Array.isArray(raw.workers)) for (const v of raw.workers.slice(0, 4)) {
+    if (!isObj(v)) continue;
+    const id = extId(v.id), specialty = pickId(WORKER_SPECIALTIES, v.specialty), hiredAt = tm(v.hiredAt);
+    if (!id || !specialty || hiredAt === null || seen.has(id)) continue;
+    seen.add(id);
+    let assignment: ContractWorker['assignment'] = null;
+    if (isObj(v.assignment)) {
+      const task = pickId(WORKER_TASKS, v.assignment.task), startedAt = tm(v.assignment.startedAt), readyAt = tm(v.assignment.readyAt);
+      const targetBuildingId = extId(v.assignment.targetBuildingId);
+      if (task && startedAt !== null && readyAt !== null && readyAt >= startedAt) assignment = { task, startedAt, readyAt, ...(targetBuildingId ? { targetBuildingId } : {}) };
+    }
+    workers.push({ id, name: str(v.name, 'Çiftlik işçisi', 28), specialty, hiredAt, missionsDone: int(v.missionsDone, 0, 0, 1e6), assignment });
+  }
+  let trader: WorkforceState['trader'] = null;
+  if (isObj(raw.trader)) {
+    const id = extId(raw.trader.id), arrivedAt = tm(raw.trader.arrivedAt), leavesAt = tm(raw.trader.leavesAt);
+    if (id && arrivedAt !== null && leavesAt !== null && leavesAt >= arrivedAt) {
+      const offers: TraderOffer[] = [];
+      if (Array.isArray(raw.trader.offers)) for (const o of raw.trader.offers.slice(0, 5)) {
+        if (!isObj(o)) continue;
+        const oid = extId(o.id), kind = o.kind, price = qty(o.price, 1e6);
+        if (!oid || price === null || price < 1 || offers.some(x => x.id === oid)) continue;
+        if (kind === 'worker') {
+          const specialty = pickId(WORKER_SPECIALTIES, o.specialty);
+          if (specialty) offers.push({ id: oid, kind, specialty, price });
+        } else if (kind === 'asset') {
+          const asset = pickId(WORKER_ASSETS, o.asset);
+          if (asset) offers.push({ id: oid, kind, asset, price });
+        }
+      }
+      trader = { id, name: str(raw.trader.name, 'Gezgin Tüccar', 32), arrivedAt, leavesAt, offers };
+    }
+  }
+  return { workers, trader, nextTraderAt: tm(raw.nextTraderAt) ?? 0, nextId: int(raw.nextId, 1, 1, 1e9) };
+}
+
 export function cleanExt(raw: unknown, fb: ExtState): ExtState {
   if (!isObj(raw)) return fb;
   const progression = cleanProgression(raw.progression, fb.progression);
@@ -300,7 +343,7 @@ export function cleanExt(raw: unknown, fb: ExtState): ExtState {
       else delete world.harvests[id];
     }
   }
-  return { garden, trade: cleanTrade(raw.trade, fb.trade), world, livestock: cleanLivestock(raw.livestock, fb.livestock), progression };
+  return { garden, trade: cleanTrade(raw.trade, fb.trade), world, livestock: cleanLivestock(raw.livestock, fb.livestock), progression, workforce: cleanWorkforce(raw.workforce, fb.workforce) };
 }
 
 /** Deste ve orduyu birbiriyle ve sahip olunan kartlarla uyumlu hale getirir. */

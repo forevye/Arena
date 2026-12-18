@@ -57,8 +57,17 @@ export interface Order { id: string; need: Partial<Record<ItemId, number>>; gold
 export interface StallSlot { item: ItemId; qty: number; price: number; soldAt: number }
 export interface Caravan { order: Order; endsAt: number }
 export interface TradeState { jobs: Job[]; orders: Order[]; stall: (StallSlot | null)[]; caravan: Caravan | null; nextId: number; mastery?: Partial<Record<FactoryId, number>> }
+export type WorkerSpecialty = 'miner' | 'builder' | 'farmer';
+export type WorkerTask = 'mine' | 'construction' | 'farm';
+export interface WorkerAssignment { task: WorkerTask; startedAt: number; readyAt: number; targetBuildingId?: string }
+export interface ContractWorker { id: string; name: string; specialty: WorkerSpecialty; hiredAt: number; missionsDone: number; assignment: WorkerAssignment | null }
+export type TraderOffer =
+  | { id: string; kind: 'worker'; specialty: WorkerSpecialty; price: number }
+  | { id: string; kind: 'asset'; asset: FarmAssetId; price: number };
+export interface WanderingTrader { id: string; name: string; arrivedAt: number; leavesAt: number; offers: TraderOffer[] }
+export interface WorkforceState { workers: ContractWorker[]; trader: WanderingTrader | null; nextTraderAt: number; nextId: number }
 export interface WorldState { seed: number; day: string; attacksToday: number; lastAttackAt: Record<string, number>; ownedLand: string[]; landUse?: Record<string, LandDevelopment>; style: WorldStyle; decorations: FarmDecoration[]; assetInventory: Partial<Record<FarmAssetId, number>>; harvests: Partial<Record<FarmHarvestId, number>>; biomes?: Record<string, FarmBiome>; craftJobs?: FarmCraftJob[]; fishReadyAt?: number; seasonalFestival?: { key: string; progress: number; claimed: boolean } }
-export interface ExtState { garden: GardenState; trade: TradeState; world: WorldState; livestock: LivestockState; progression: ProgressionState }
+export interface ExtState { garden: GardenState; trade: TradeState; world: WorldState; livestock: LivestockState; progression: ProgressionState; workforce: WorkforceState }
 
 export function defaultExt(seed = 1): ExtState {
   return {
@@ -67,6 +76,7 @@ export function defaultExt(seed = 1): ExtState {
     world: { seed, day: '', attacksToday: 0, lastAttackAt: {}, ownedLand: [], landUse: {}, style: 'living', decorations: [], assetInventory: {}, harvests: {}, biomes: {}, craftJobs: [], fishReadyAt: 0, seasonalFestival: { key: '', progress: 0, claimed: false } },
     livestock: { pens: {} },
     progression: { researched: [], event: { week: '', harvests: 0, animalProducts: 0, goods: 0, orders: 0, wins: 0, claimed: false } },
+    workforce: { workers: [], trader: null, nextTraderAt: 0, nextId: 1 },
   };
 }
 export const ensureExt = (s: SaveData): ExtState => (s.ext ??= defaultExt(s.createdAt >>> 0));
