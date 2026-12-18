@@ -25,7 +25,7 @@ const backups = () => [...mem.keys()].filter(k => k.startsWith('cc2.bak'));
 const needsMigration = () => { const s: any = newSave(1); delete s.contentRev; s.cards = { goat: { lv: 4, n: 2 } }; return JSON.stringify(s); };
 
 test('bozuk ve gelecek sürüm kayıt: cc2 baytları değişmez, dışa aktarım boş', () => {
-  for (const [raw, status] of [['{bozuk', 'corrupt'], ['{"v":2}', 'corrupt'], [JSON.stringify({ ...newSave(1), contentRev: 6 }), 'future']]) {
+  for (const [raw, status] of [['{bozuk', 'corrupt'], ['{"v":2}', 'corrupt'], [JSON.stringify({ ...newSave(1), contentRev: 7 }), 'future']]) {
     assert.equal(open({ cc2: raw, cc: '{"gold":1}' }).blocked, status);
     update(s => { s.res.gold += 1; });
     persistNow(); resetSave();
@@ -44,7 +44,7 @@ test('yeni kayıt yalnızca onayla oluşur; mevcut yedek ezilmez', () => {
   assert.equal(mem.get('cc2'), '{bozuk');
   assert.equal(confirmNewSave().ok, true);
   assert.equal(getSaveBlock(), null);
-  assert.equal(JSON.parse(mem.get('cc2')!).contentRev, 5);
+  assert.equal(JSON.parse(mem.get('cc2')!).contentRev, 6);
   assert.equal(mem.get('cc2.bak'), 'eski yedek');
   assert.ok(backups().some(k => mem.get(k) === '{bozuk'));
   assert.equal(confirmNewSave().ok, false);
@@ -68,7 +68,7 @@ test('göç öncesi ham kayıt yedeklenir; v0.1 ve ilk açılış', () => {
   assert.equal(open({ cc2: raw }).blocked, null);
   assert.equal(mem.get('cc2.bak'), raw);
   const saved = JSON.parse(mem.get('cc2')!);
-  assert.equal(saved.contentRev, 5);
+  assert.equal(saved.contentRev, 6);
   assert.equal(saved.cards.dreadguard.lv, 4);
   assert.equal(saved.cards.goat, undefined);
   init();

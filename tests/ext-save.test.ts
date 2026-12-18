@@ -259,7 +259,7 @@ test('gidiş-dönüş: kaydet → yükle aynı veri (oyun işlevleriyle değişm
 
 test('bozuk/gelecek sürüm koruması aynen: ext ne olursa olsun', () => {
   assert.throws(() => normalizeSave({ ...newSave(1), v: 3 }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'future');
-  assert.throws(() => normalizeSave({ ...newSave(1), contentRev: 6 }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'future');
+  assert.throws(() => normalizeSave({ ...newSave(1), contentRev: 7 }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'future');
   assert.throws(() => normalizeSave({ ...newSave(1), farm: { buildings: [] }, ext: richExt() }, 2), (e: unknown) => e instanceof SaveBlockedError && e.status === 'corrupt');
   assert.throws(() => normalizeSave({ ext: richExt() }, 2), SaveBlockedError);
   assert.equal(parseSave(JSON.stringify({ ...newSave(1), v: 9 }), 1), null);

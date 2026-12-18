@@ -1,0 +1,338 @@
+--- a/Arena-main/src/screens/world/draw.ts
++++ b/Arena-main/src/screens/world/draw.ts
+@@ -145,57 +145,234 @@
+ 
+ type RectLike = Placed['rect'];
+ 
+-/** Satın alınan parselin işlev alanı. Geliştirilmemiş parsel BOŞ ve düzenlenebilir görünür (otomatik yapı/tarla yok). */
++/** Arazi üstünde kullanılan küçük, deterministik çiftlik sanatları. Tüm ölçüler parselin yerel
++ * koordinatlarıdır; uzaklaştırmada ayrıntı düşürülür, böylece yüzlerce parsel çizilirken yük sınırlı kalır. */
++function line3(ctx: Ctx, cam: IsoCamera, pts: P3[], color: string, width: number): void {
++  if (pts.length < 2) return;
++  ctx.beginPath();
++  pts.forEach(([x, y, z], i) => { const p = cam.project(x, y, z); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
++  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, width); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
++}
++
++function drawBloom(ctx: Ctx, cam: IsoCamera, x: number, y: number, color: string, size = 0.085): void {
++  const p = cam.project(x, y, 0.06), r = Math.max(1, cam.scale * size);
++  ctx.save();
++  ctx.fillStyle = color;
++  for (let i = 0; i < 5; i++) {
++    const a = i * Math.PI * 2 / 5;
++    ctx.beginPath(); ctx.ellipse(p.x + Math.cos(a) * r * 0.66, p.y + Math.sin(a) * r * 0.48, r * 0.52, r * 0.38, a, 0, Math.PI * 2); ctx.fill();
++  }
++  ctx.fillStyle = '#F6D36F'; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, r * 0.28), 0, Math.PI * 2); ctx.fill();
++  ctx.restore();
++}
++
++function drawTree(ctx: Ctx, cam: IsoCamera, x: number, y: number, tone: number): void {
++  const p = cam.project(x, y, 0), k = cam.scale;
++  const leaves = tone === 0 ? ['#4F8D45', '#72A94F', '#A6C56A'] : tone === 1 ? ['#B95F49', '#D47A50', '#E3A06B'] : ['#547C65', '#739B73', '#A0B98A'];
++  ctx.save();
++  ctx.fillStyle = 'rgba(28,45,27,.22)'; ctx.beginPath(); ctx.ellipse(p.x + k * .10, p.y + k * .04, k * .40, k * .22, 0, 0, Math.PI * 2); ctx.fill();
++  ctx.strokeStyle = '#765036'; ctx.lineWidth = Math.max(1.4, k * .12); ctx.lineCap = 'round';
++  ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x, p.y - k * .43); ctx.stroke();
++  const centers = [[0,-.57],[-.22,-.44],[.2,-.43],[0,-.29]] as const;
++  centers.forEach(([dx,dy],i) => { ctx.fillStyle = leaves[(i + tone) % leaves.length]; ctx.beginPath(); ctx.ellipse(p.x + dx*k, p.y + dy*k, k*(i===0?.31:.25), k*(i===0?.23:.19), 0, 0, Math.PI*2); ctx.fill(); });
++  ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = Math.max(1, k * .035);
++  ctx.beginPath(); ctx.arc(p.x-k*.07,p.y-k*.52,k*.17,Math.PI*1.05,Math.PI*1.75); ctx.stroke();
++  ctx.restore();
++}
++
++function drawFenceRect(ctx: Ctx, cam: IsoCamera, x: number, y: number, w: number, h: number): void {
++  const sides: [number,number,number,number][] = [[x,y,x+w,y],[x+w,y,x+w,y+h],[x+w,y+h,x,y+h],[x,y+h,x,y]];
++  const k = cam.scale;
++  // Alt gölge ve iki ahşap yatay kayıt.
++  for (const z of [.19,.47]) for (const [x1,y1,x2,y2] of sides) {
++    line3(ctx,cam,[[x1,y1,z],[x2,y2,z]],'#563A29',Math.max(2,k*.105));
++    line3(ctx,cam,[[x1,y1,z+.035],[x2,y2,z+.035]],z>.3?'#D4A66D':'#B57B45',Math.max(1,k*.045));
++  }
++  // Köşeler ve ara direkler.
++  for (const [x1,y1,x2,y2] of sides) {
++    const count = Math.max(1,Math.ceil(Math.hypot(x2-x1,y2-y1)/.8));
++    for (let i=0;i<=count;i++) {
++      const t=i/count, px=x1+(x2-x1)*t, py=y1+(y2-y1)*t;
++      line3(ctx,cam,[[px,py,.04],[px,py,.64]],'#5A3928',Math.max(2,k*.12));
++      line3(ctx,cam,[[px-.025,py,.58],[px-.025,py,.64]],'#E0B87A',Math.max(1,k*.035));
++    }
++  }
++}
++
++function drawStonePath(ctx: Ctx, cam: IsoCamera, x: number, y: number, count = 6): void {
++  const k=cam.scale;
++  for(let i=0;i<count;i++){
++    const t=(i+.35)/count, px=x+t*2.65, py=y+(1-t)*2.65;
++    const a=cam.project(px-.22,py-.12,.035), b=cam.project(px+.22,py-.12,.035), c=cam.project(px+.22,py+.12,.035), d=cam.project(px-.22,py+.12,.035);
++    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.lineTo(c.x,c.y); ctx.lineTo(d.x,d.y); ctx.closePath();
++    ctx.fillStyle=i%2?'#CFC9B1':'#B9B39D'; ctx.fill(); ctx.strokeStyle='#898875'; ctx.lineWidth=Math.max(1,k*.025); ctx.stroke();
++  }
++}
++
++function drawCropBed(ctx: Ctx, cam: IsoCamera, x: number, y: number, w: number, h: number, mature: boolean): void {
++  const k=cam.scale;
++  poly(ctx,cam,[[x,y,0.03],[x+w,y,0.03],[x+w,y+h,0.03],[x,y+h,0.03]]);
++  ctx.fillStyle='#8A5A35';ctx.fill();ctx.strokeStyle='#D1A36C';ctx.lineWidth=Math.max(1,k*.045);ctx.stroke();
++  for(let row=1;row<=3;row++){
++    const yy=y+h*row/4;
++    line3(ctx,cam,[[x+.12,yy,.06],[x+w-.12,yy,.06]],'#67442D',Math.max(1,k*.035));
++    for(let col=0;col<5;col++){
++      const xx=x+.2+(w-.4)*(col+.5)/5, p=cam.project(xx,yy-.045,.09);
++      ctx.fillStyle=mature?(col%2?'#75A94B':'#93B858'):'#7DAA55';
++      ctx.beginPath();ctx.ellipse(p.x,p.y,Math.max(1,k*.06),Math.max(1,k*.09),-.25,0,Math.PI*2);ctx.fill();
++      if(mature){ctx.fillStyle='#E7C86A';ctx.beginPath();ctx.arc(p.x-k*.025,p.y-k*.1,Math.max(.8,k*.028),0,Math.PI*2);ctx.fill();}
++    }
++  }
++}
++
++function drawAnimal(ctx: Ctx, cam: IsoCamera, x: number, y: number, kind: 'sheep'|'chicken', variant: number): void {
++  const p=cam.project(x,y,.08), k=cam.scale;
++  ctx.save();
++  ctx.fillStyle='rgba(39,35,23,.18)';ctx.beginPath();ctx.ellipse(p.x+k*.05,p.y+k*.07,k*.25,k*.12,0,0,Math.PI*2);ctx.fill();
++  if(kind==='sheep'){
++    ctx.fillStyle=variant%2?'#F0E8D5':'#FFF6E4';ctx.beginPath();
++    for(let i=0;i<7;i++){const a=i*Math.PI*2/7;ctx.lineTo(p.x+Math.cos(a)*k*.18,p.y+Math.sin(a)*k*.12);}
++    ctx.closePath();ctx.fill();
++    ctx.fillStyle='#4C3D35';ctx.beginPath();ctx.arc(p.x+k*.17,p.y-k*.025,k*.075,0,Math.PI*2);ctx.fill();
++    ctx.fillStyle='#E6B6A5';ctx.beginPath();ctx.arc(p.x+k*.22,p.y-k*.05,k*.025,0,Math.PI*2);ctx.fill();
++  }else{
++    ctx.fillStyle='#FFF0D6';ctx.beginPath();ctx.ellipse(p.x,p.y,k*.14,k*.11,0,0,Math.PI*2);ctx.fill();
++    ctx.fillStyle='#D84B3E';ctx.beginPath();ctx.arc(p.x-k*.01,p.y-k*.105,k*.045,0,Math.PI*2);ctx.fill();
++    ctx.fillStyle='#EBA53C';ctx.beginPath();ctx.moveTo(p.x+k*.1,p.y-k*.01);ctx.lineTo(p.x+k*.2,p.y+k*.015);ctx.lineTo(p.x+k*.1,p.y+k*.045);ctx.fill();
++  }
++  ctx.restore();
++}
++
++function drawFarmShed(ctx: Ctx, cam: IsoCamera, x: number, y: number, kind: 'workshop'|'storage'): void {
++  const p=cam.project(x,y,.08), k=cam.scale, roof=kind==='workshop'?'#B94D42':'#9A5540', wall=kind==='workshop'?'#E8C58C':'#D7B779';
++  ctx.save();
++  ctx.fillStyle='rgba(39,27,22,.2)';ctx.beginPath();ctx.ellipse(p.x+k*.08,p.y+k*.13,k*.72,k*.27,0,0,Math.PI*2);ctx.fill();
++  ctx.fillStyle=wall;ctx.strokeStyle='#68452F';ctx.lineWidth=Math.max(1.5,k*.06);ctx.fillRect(p.x-k*.48,p.y-k*.52,k*.96,k*.72);ctx.strokeRect(p.x-k*.48,p.y-k*.52,k*.96,k*.72);
++  ctx.fillStyle=roof;ctx.beginPath();ctx.moveTo(p.x-k*.62,p.y-k*.5);ctx.lineTo(p.x,p.y-k*.96);ctx.lineTo(p.x+k*.62,p.y-k*.5);ctx.closePath();ctx.fill();ctx.stroke();
++  ctx.fillStyle='#67432F';ctx.fillRect(p.x-k*.12,p.y-k*.18,k*.24,k*.38);
++  ctx.fillStyle='#9CCBD0';ctx.fillRect(p.x-k*.36,p.y-k*.32,k*.16,k*.15);ctx.strokeRect(p.x-k*.36,p.y-k*.32,k*.16,k*.15);
++  if(kind==='storage'){ctx.fillStyle='#B7894E';ctx.fillRect(p.x+k*.22,p.y-k*.15,k*.18,k*.18);ctx.strokeRect(p.x+k*.22,p.y-k*.15,k*.18,k*.18);}
++  ctx.restore();
++}
++
++function drawChickenCoop(ctx: Ctx, cam: IsoCamera, x: number, y: number): void {
++  const p=cam.project(x,y,.08), k=cam.scale;
++  ctx.save();
++  ctx.fillStyle='rgba(38,28,23,.18)';ctx.beginPath();ctx.ellipse(p.x+k*.04,p.y+k*.1,k*.38,k*.16,0,0,Math.PI*2);ctx.fill();
++  ctx.fillStyle='#F0D6A6';ctx.strokeStyle='#5D3B2A';ctx.lineWidth=Math.max(1.2,k*.045);
++  ctx.fillRect(p.x-k*.27,p.y-k*.32,k*.54,k*.38);ctx.strokeRect(p.x-k*.27,p.y-k*.32,k*.54,k*.38);
++  ctx.fillStyle='#B8443D';ctx.beginPath();ctx.moveTo(p.x-k*.35,p.y-k*.31);ctx.lineTo(p.x,p.y-k*.62);ctx.lineTo(p.x+k*.35,p.y-k*.31);ctx.closePath();ctx.fill();ctx.stroke();
++  ctx.fillStyle='#62402D';ctx.fillRect(p.x-k*.07,p.y-k*.16,k*.14,k*.22);
++  ctx.fillStyle='#B7D5D0';ctx.fillRect(p.x+k*.12,p.y-k*.24,k*.08,k*.08);
++  ctx.restore();
++}
++
++function drawPond(ctx: Ctx, cam: IsoCamera, x: number, y: number): void {
++  const p=cam.project(x,y,.03), k=cam.scale;
++  ctx.save();
++  ctx.fillStyle='#B9A078';ctx.beginPath();ctx.ellipse(p.x,p.y,k*.68,k*.34,-.08,0,Math.PI*2);ctx.fill();
++  ctx.fillStyle='#5BA7B0';ctx.beginPath();ctx.ellipse(p.x,p.y-k*.035,k*.57,k*.27,-.08,0,Math.PI*2);ctx.fill();
++  ctx.strokeStyle='rgba(240,255,230,.55)';ctx.lineWidth=Math.max(1,k*.025);ctx.beginPath();ctx.ellipse(p.x-k*.08,p.y-k*.07,k*.23,k*.08,-.1,Math.PI,Math.PI*1.8);ctx.stroke();
++  ctx.fillStyle='#6E9B54';ctx.beginPath();ctx.ellipse(p.x+k*.28,p.y-k*.08,k*.12,k*.045,.25,0,Math.PI*2);ctx.fill();
++  ctx.fillStyle='#F4DA77';ctx.beginPath();ctx.arc(p.x+k*.27,p.y-k*.1,Math.max(1,k*.04),0,Math.PI*2);ctx.fill();
++  ctx.restore();
++}
++
++/** Satın alınan parseli Hay Day benzeri canlı çiftlik alanına dönüştürür.
++ * Geliştirilmemiş arazi de artık boş gri levha değil; çiçekli çim, taş yol ve çevre bitkileri taşır. */
+ export function drawLandUse(ctx: Ctx, cam: IsoCamera, r: RectLike, use: string | undefined, g: Ground, ds = cam.scale): void {
+-  const centerAt = (x: number, y: number, z = 0.08) => cam.project(x, y, z);
+-  if (!use) { drawFreeLand(ctx, cam, r, g, ds); return; }
+-  if (use === 'field') {
+-    for (let row = 0; row < 2; row++) for (let col = 0; col < 2; col++) {
+-      const x = r.x + 0.62 + col * 1.52, y = r.y + 0.62 + row * 1.42;
+-      const a = cam.project(x, y, 0.02), b = cam.project(x + 1.1, y + 0.72, 0.02);
+-      ctx.fillStyle = '#805631'; ctx.strokeStyle = '#D6B47A'; ctx.lineWidth = Math.max(1, cam.scale * 0.035);
+-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, a.y + cam.scale * 0.72 * cam.sinElev); ctx.lineTo(b.x + cam.scale * 1.1, b.y); ctx.lineTo(a.x + cam.scale * 1.1, a.y); ctx.closePath(); ctx.fill(); ctx.stroke();
+-      if (cam.scale >= 12) {
+-        ctx.strokeStyle = '#B98955'; ctx.lineWidth = Math.max(1, cam.scale * 0.045);
+-        for (let k = 1; k <= 3; k++) { const yy = y + k * 0.16, p0 = cam.project(x + 0.12, yy, 0.04), p1 = cam.project(x + 0.98, yy, 0.04); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); }
+-      }
+-    }
+-    const f0 = cam.project(r.x + 0.18, r.y + r.h - 0.24, 0.03), f1 = cam.project(r.x + r.w - 0.18, r.y + r.h - 0.24, 0.03);
+-    ctx.strokeStyle = '#D7C28B'; ctx.lineWidth = Math.max(1.2, cam.scale * 0.06); ctx.beginPath(); ctx.moveTo(f0.x, f0.y); ctx.lineTo(f1.x, f1.y); ctx.stroke();
++  const k = cam.scale;
++  ctx.save();
++  poly(ctx,cam,[[r.x,r.y,0],[r.x+r.w,r.y,0],[r.x+r.w,r.y+r.h,0],[r.x,r.y+r.h,0]]);
++  ctx.clip();
++
++  // Parsel sınırında alçak çit/çiçek şeridi: uzakta sade bir kontur, yakında ayrı çalı ve çiçekler.
++  if (ds >= 5) {
++    drawFenceRect(ctx,cam,r.x+.22,r.y+.22,r.w-.44,r.h-.44);
++    const colors=['#E86F76','#F5D56F','#F4F0D9','#D99BC5'];
++    for(let i=0;i<5;i++){
++      const t=.45+i*.68;
++      drawBloom(ctx,cam,r.x+t,r.y+.16,colors[i%4],.075);
++      drawBloom(ctx,cam,r.x+t,r.y+r.h-.16,colors[(i+2)%4],.075);
++      drawBloom(ctx,cam,r.x+.16,r.y+t,colors[(i+1)%4],.075);
++      drawBloom(ctx,cam,r.x+r.w-.16,r.y+t,colors[(i+3)%4],.075);
++    }
++  }
++
++  if (!use) {
++    drawFreeLand(ctx,cam,r,g,ds);
++    if(ds>=6){
++      drawStonePath(ctx,cam,r.x+.1,r.y+.15,5);
++      drawTree(ctx,cam,r.x+.82,r.y+.8,0);
++      drawTree(ctx,cam,r.x+r.w-.82,r.y+r.h-.8,2);
++      const rock=cam.project(r.x+r.w-.75,r.y+.82,.04);
++      ctx.fillStyle='#B7B7A4';ctx.beginPath();ctx.ellipse(rock.x,rock.y,k*.13,k*.08,-.2,0,Math.PI*2);ctx.fill();
++      if(ds>=10){drawBloom(ctx,cam,r.x+2.2,r.y+1.1,'#EF879B');drawBloom(ctx,cam,r.x+1.15,r.y+2.7,'#F2D66E');}
++    }
++  } else if (use === 'field') {
++    // Dört ayrı ekim yatağı ve ortadan geçen servis yolu.
++    drawCropBed(ctx,cam,r.x+.48,r.y+.48,1.28,1.12,true);
++    drawCropBed(ctx,cam,r.x+2.22,r.y+.48,1.28,1.12,false);
++    drawCropBed(ctx,cam,r.x+.48,r.y+2.42,1.28,1.12,false);
++    drawCropBed(ctx,cam,r.x+2.22,r.y+2.42,1.28,1.12,true);
++    drawFenceRect(ctx,cam,r.x+.32,r.y+.32,r.w-.64,r.h-.64);
++    if(ds>=8){drawBloom(ctx,cam,r.x+2,r.y+2,'#F2D66E');drawBloom(ctx,cam,r.x+2.3,r.y+2,'#E8797D');}
+   } else if (use === 'pasture') {
+-    const a = centerAt(r.x + 0.55, r.y + 0.55), b = centerAt(r.x + r.w - 0.55, r.y + r.h - 0.55);
+-    ctx.strokeStyle = '#D2B17A'; ctx.lineWidth = Math.max(2, cam.scale * 0.11); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, a.y + (b.y - a.y) * 0.25); ctx.lineTo(b.x, b.y); ctx.lineTo(a.x, b.y - (b.y - a.y) * 0.25); ctx.closePath(); ctx.stroke();
+-    for (let i = 0; i < 3; i++) { const q = centerAt(r.x + 1.25 + i * 0.9, r.y + 1.45 + (i % 2) * 0.65); ctx.fillStyle = i === 1 ? '#E6D7B9' : '#8C6B4C'; ctx.beginPath(); ctx.ellipse(q.x, q.y, cam.scale * 0.2, cam.scale * 0.13, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#34252D'; ctx.beginPath(); ctx.arc(q.x + cam.scale * 0.16, q.y - cam.scale * 0.05, Math.max(1, cam.scale * 0.045), 0, Math.PI * 2); ctx.fill(); }
++    // Çift sıra ahşap çit, yemlik ve küçük koyun/tavuk sürüsü.
++    drawFenceRect(ctx,cam,r.x+.42,r.y+.46,r.w-.84,r.h-.92);
++    drawChickenCoop(ctx,cam,r.x+3.05,r.y+.95);
++    const trough=cam.project(r.x+2.9,r.y+2.9,.08);
++    ctx.fillStyle='#8B6543';ctx.strokeStyle='#4A3528';ctx.lineWidth=Math.max(1,k*.045);
++    ctx.fillRect(trough.x-k*.25,trough.y-k*.06,k*.5,k*.12);ctx.strokeRect(trough.x-k*.25,trough.y-k*.06,k*.5,k*.12);
++    drawAnimal(ctx,cam,r.x+1.12,r.y+1.1,'sheep',0);
++    drawAnimal(ctx,cam,r.x+2.15,r.y+1.75,'sheep',1);
++    drawAnimal(ctx,cam,r.x+2.95,r.y+1.12,'chicken',0);
++    drawAnimal(ctx,cam,r.x+1.45,r.y+2.85,'chicken',1);
++    const hay=cam.project(r.x+.85,r.y+2.9,.04);ctx.fillStyle='#D9B85B';ctx.beginPath();ctx.ellipse(hay.x,hay.y,k*.18,k*.11,0,0,Math.PI*2);ctx.fill();
+   } else if (use === 'workshop' || use === 'storage') {
+-    const q = centerAt(r.x + r.w / 2, r.y + r.h / 2, 0.15), scale = cam.scale;
+-    ctx.fillStyle = use === 'workshop' ? '#9B6841' : '#936B45'; ctx.strokeStyle = '#3B2630'; ctx.lineWidth = Math.max(1.5, scale * 0.06);
+-    ctx.beginPath(); ctx.rect(q.x - scale * 0.55, q.y - scale * 0.48, scale * 1.1, scale * 0.72); ctx.fill(); ctx.stroke();
+-    ctx.fillStyle = use === 'workshop' ? '#A9433D' : '#C39A59'; ctx.beginPath(); ctx.moveTo(q.x - scale * 0.68, q.y - scale * 0.48); ctx.lineTo(q.x, q.y - scale * 0.9); ctx.lineTo(q.x + scale * 0.68, q.y - scale * 0.48); ctx.closePath(); ctx.fill(); ctx.stroke();
+-    if (use === 'storage') { ctx.strokeStyle = '#573922'; ctx.beginPath(); ctx.moveTo(q.x - scale * 0.48, q.y - scale * 0.1); ctx.lineTo(q.x + scale * 0.48, q.y - scale * 0.1); ctx.moveTo(q.x, q.y - scale * 0.44); ctx.lineTo(q.x, q.y + scale * 0.2); ctx.stroke(); }
++    drawStonePath(ctx,cam,r.x+.2,r.y+.1,5);
++    drawFarmShed(ctx,cam,r.x+2,r.y+2, use);
++    // Üretim sandıkları ve variller.
++    for(let i=0;i<3;i++){
++      const q=cam.project(r.x+.72+i*.48,r.y+3.08,.06);
++      ctx.fillStyle=i===1?'#B98A4D':'#8A633F';ctx.strokeStyle='#4E3829';ctx.lineWidth=Math.max(1,k*.035);
++      ctx.fillRect(q.x-k*.12,q.y-k*.1,k*.24,k*.2);ctx.strokeRect(q.x-k*.12,q.y-k*.1,k*.24,k*.2);
++      ctx.strokeStyle='rgba(255,230,180,.45)';ctx.beginPath();ctx.moveTo(q.x,q.y-k*.1);ctx.lineTo(q.x,q.y+k*.1);ctx.stroke();
++    }
++    drawTree(ctx,cam,r.x+3.25,r.y+.85,0);
+   } else {
+-    const q = centerAt(r.x + r.w / 2, r.y + r.h / 2, 0.1), scale = cam.scale;
+-    ctx.fillStyle = '#65452F'; ctx.fillRect(q.x - scale * 0.06, q.y - scale * 0.18, scale * 0.12, scale * 0.55);
+-    ctx.fillStyle = '#4B7A3C'; ctx.beginPath(); ctx.arc(q.x, q.y - scale * 0.32, scale * 0.42, 0, Math.PI * 2); ctx.arc(q.x - scale * 0.25, q.y - scale * 0.15, scale * 0.28, 0, Math.PI * 2); ctx.fill();
+-    for (let i = 0; i < 3; i++) { const f = centerAt(r.x + 0.8 + i * 1.35, r.y + r.h - 0.65); ctx.fillStyle = '#E3C35A'; ctx.beginPath(); ctx.arc(f.x, f.y, Math.max(1.5, scale * 0.08), 0, Math.PI * 2); ctx.fill(); }
+-  }
+-}
+-
+-/** Sahibi sen olan ama henüz geliştirilmemiş parsel: boş çimen, birkaç çiçek ve altın flamalı sınır kazığı. */
++    // Dekor bölgesi: taş yürüyüş yolu, süs havuzu, budanmış ağaçlar ve çiçek adaları.
++    drawStonePath(ctx,cam,r.x+.1,r.y+.15,6);
++    drawPond(ctx,cam,r.x+2.05,r.y+1.9);
++    drawTree(ctx,cam,r.x+.9,r.y+.9,0);
++    drawTree(ctx,cam,r.x+3.1,r.y+3.05,1);
++    for(const [x,y,c] of [[.8,2.4,'#E8798B'],[1.25,3.05,'#F2D66E'],[3.1,.9,'#F3F0D8'],[2.9,2.85,'#D99BC5']] as const)
++      drawBloom(ctx,cam,r.x+x,r.y+y,c,.09);
++    // Küçük oturma bankı.
++    const b=cam.project(r.x+2.95,r.y+1.55,.08);
++    ctx.strokeStyle='#765035';ctx.lineWidth=Math.max(2,k*.08);ctx.beginPath();ctx.moveTo(b.x-k*.2,b.y);ctx.lineTo(b.x+k*.2,b.y-k*.05);ctx.stroke();
++    ctx.strokeStyle='#C9945D';ctx.lineWidth=Math.max(2,k*.13);ctx.beginPath();ctx.moveTo(b.x-k*.2,b.y-k*.12);ctx.lineTo(b.x+k*.2,b.y-k*.17);ctx.stroke();
++  }
++
++  ctx.restore();
++}
++
++/** Sahibi sen olan ama henüz geliştirilmemiş parsel: çiçekli çim ve altın flamalı sınır kazığı. */
+ function drawFreeLand(ctx: Ctx, cam: IsoCamera, r: RectLike, g: Ground, ds: number): void {
+-  if (ds < 9) return;
++  if (ds < 4) return;
+   const colors = ['#F29AB6', '#FFE27A', '#FFFFFF', '#9CC8F2'];
+   let n = 0;
+   for (const t of g.tufts) {
+     if (t.kind !== 'grass') continue;
+-    const q = cam.project(r.x + t.u * r.w, r.y + t.v * r.h, 0.02);
+-    ctx.fillStyle = colors[n % colors.length]; ctx.beginPath(); ctx.arc(q.x, q.y - ds * 0.04, Math.max(1.4, ds * 0.055), 0, Math.PI * 2); ctx.fill();
+-    if (++n >= 6) break;
+-  }
+-  const c = cam.project(r.x + r.w * 0.5, r.y + r.h * 0.5, 0), pole = ds * 0.85, lwp = Math.max(1.4, ds * 0.07);
+-  ctx.strokeStyle = PAL.ink; ctx.lineWidth = lwp; ctx.lineCap = 'round';
+-  ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(c.x, c.y - pole); ctx.stroke();
+-  ctx.beginPath(); ctx.moveTo(c.x, c.y - pole); ctx.lineTo(c.x + ds * 0.5, c.y - pole + ds * 0.16); ctx.lineTo(c.x, c.y - pole + ds * 0.32); ctx.closePath();
+-  ctx.fillStyle = PAL.gold; ctx.fill(); ctx.lineWidth = Math.max(1, lwp * 0.6); ctx.stroke();
++    drawBloom(ctx,cam,r.x+t.u*r.w,r.y+t.v*r.h,colors[n%colors.length],.07);
++    if (++n >= (ds>=8?10:4)) break;
++  }
++  if(ds>=6){
++    const c=cam.project(r.x+r.w*.5,r.y+r.h*.5,0),pole=ds*.65,lwp=Math.max(1.2,ds*.055);
++    ctx.strokeStyle=PAL.ink;ctx.lineWidth=lwp;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(c.x,c.y);ctx.lineTo(c.x,c.y-pole);ctx.stroke();
++    ctx.beginPath();ctx.moveTo(c.x,c.y-pole);ctx.lineTo(c.x+ds*.38,c.y-pole+ds*.13);ctx.lineTo(c.x,c.y-pole+ds*.26);ctx.closePath();
++    ctx.fillStyle=PAL.gold;ctx.fill();ctx.lineWidth=Math.max(1,lwp*.6);ctx.stroke();
++  }
+ }
+ 
+ function drawPadlock(ctx: Ctx, x: number, y: number, s: number, fill: string): void {
+--- a/Arena-main/src/screens/world/plot-actions.ts
++++ b/Arena-main/src/screens/world/plot-actions.ts
+@@ -43,7 +43,10 @@
+       sheet.close(); sfx('build'); haptic(14); onDone();
+       shell.toast(`${def.name} kuruldu · ${fmtNum(result.cost ?? def.cost)} altın`, 'ok');
+     } });
+-    body.appendChild(h('div', { class: 'wd-dev-option' }, h('p', { class: 'wd-hint' }, def.description), button));
++    const preview = h('div', { class: `wd-dev-preview wd-dev-preview-${def.id}`, 'aria-hidden': 'true' },
++      h('span', { class: 'wd-dev-preview-art' }, def.icon),
++      h('b', { class: 'wd-dev-preview-title' }, def.name));
++    body.appendChild(h('div', { class: 'wd-dev-option' }, preview, h('p', { class: 'wd-hint' }, def.description), button));
+   }
+ }
+ 
+--- a/Arena-main/src/styles/world.css
++++ b/Arena-main/src/styles/world.css
+@@ -44,10 +44,19 @@
+ .wd-hint { margin: 6px 0 0; text-align: center; font-weight: 700; font-size: .85rem; opacity: .85; }
+ @media (max-width: 340px) { .wd-prot { font-size: .85rem; padding: 4px 10px; } .wd-act { flex-basis: 100%; } }
+ 
+-.wd-development-list { max-height: min(66vh, 620px); overflow-y: auto; }
+-.wd-dev-option { display: flex; flex-direction: column; gap: 5px; padding: 7px; border: 1px solid rgba(214,180,122,.25); border-radius: 12px; background: rgba(0,0,0,.18); }
+-.wd-dev-option .wd-hint { text-align: left; }
+-.wd-dev-option .btn { min-height: 44px; }
++.wd-development-list { max-height: min(70vh, 680px); overflow-y: auto; overscroll-behavior: contain; }
++.wd-dev-option { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid rgba(214,180,122,.3); border-radius: 14px; background: linear-gradient(145deg, rgba(38,54,34,.82), rgba(28,24,25,.94)); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
++.wd-dev-option .wd-hint { text-align: left; padding: 0 3px; line-height: 1.35; }
++.wd-dev-option .btn { min-height: 46px; }
++.wd-dev-preview { position: relative; min-height: 68px; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: linear-gradient(120deg,#6C9B4C,#B8C778 52%,#6A9850); box-shadow: inset 0 1px 0 rgba(255,255,255,.28); }
++.wd-dev-preview::before { content: ''; position: absolute; inset: 0; opacity: .58; background-image: radial-gradient(circle at 12% 20%,rgba(255,255,255,.55) 0 2px,transparent 3px), radial-gradient(circle at 78% 70%,rgba(238,91,97,.85) 0 3px,transparent 4px), linear-gradient(135deg,transparent 45%,rgba(255,255,255,.14) 46% 49%,transparent 50%); background-size: 34px 28px,42px 34px,100% 100%; }
++.wd-dev-preview-art { position: relative; z-index: 1; display: grid; place-items: center; width: 48px; height: 48px; flex: 0 0 auto; border-radius: 12px; background: rgba(255,255,255,.82); color: #58432B; font-size: 30px; box-shadow: 0 2px 4px rgba(0,0,0,.22); }
++.wd-dev-preview-title { position: relative; z-index: 1; color: #fff7df; font-size: 1rem; text-shadow: 0 2px 2px rgba(34,42,25,.8); }
++.wd-dev-preview-field { background: repeating-linear-gradient(0deg,#83A951 0 12px,#6F9143 12px 17px); }
++.wd-dev-preview-pasture { background: repeating-linear-gradient(135deg,#8FB75A 0 18px,#75A34D 18px 24px); }
++.wd-dev-preview-workshop { background: linear-gradient(135deg,#6E9A4F,#B6B46A 55%,#9C714A); }
++.wd-dev-preview-storage { background: linear-gradient(135deg,#719D50,#B4B875 55%,#8A6747); }
++.wd-dev-preview-decor { background: radial-gradient(ellipse at 55% 50%,#68B7B1 0 12%,transparent 13%),linear-gradient(135deg,#79A955,#A6C76D 55%,#5F914B); }
+ .wd-dev-sheet .panel { max-height: 88vh; overflow: auto; }
+ 
+ /* ───────────── ARSA PANELİ (Üs ekranı ve Dünya haritasında ORTAK) ─────────────
+--- a/Arena-main/shared/world/index.ts
++++ b/Arena-main/shared/world/index.ts
+@@ -214,11 +214,11 @@
+ 
+ /* ── Satın alınan ülke arazisinin işlevsel geliştirilmesi ── */
+ export const LAND_DEVELOPMENTS: readonly { id: LandDevelopment; name: string; icon: string; cost: number; description: string }[] = [
+-  { id: 'field', name: 'Tarım Alanı', icon: '🌾', cost: 550, description: 'Çiftliğine 2 yeni ekilebilir tarla parseli ekler.' },
+-  { id: 'pasture', name: 'Mera', icon: '🐾', cost: 900, description: 'Hayvan kümesi, ahır, ağıl ve arı kovanı kurmanın önünü açar.' },
+-  { id: 'workshop', name: 'Atölye Bölgesi', icon: '⚙️', cost: 1250, description: 'Her atölye tüm makine ve hayvan üretim sürelerini %2 azaltır.' },
+-  { id: 'storage', name: 'Depo Bölgesi', icon: '📦', cost: 1000, description: 'Ambar kapasitesine kalıcı +50 ekler.' },
+-  { id: 'decor', name: 'Kasaba Meydanı', icon: '🏡', cost: 700, description: 'Sipariş ve kervan teslimatlarında %3 ek altın getirir.' },
++  { id: 'field', name: 'Tarım Alanı', icon: '🌾', cost: 550, description: 'Çitli ekim yatakları, belirgin tohum sıraları ve servis patikası kurar; çiftliğine 2 yeni ekilebilir tarla parseli ekler.' },
++  { id: 'pasture', name: 'Mera', icon: '🐾', cost: 900, description: 'Ahşap çitli yeşil otlak, yemlik ve hayvan alanı oluşturur; hayvan kümesi, ahır, ağıl ve arı kovanı kurmanın önünü açar.' },
++  { id: 'workshop', name: 'Atölye Bölgesi', icon: '⚙️', cost: 1250, description: 'Kırmızı çatılı atölye, taş yol ve malzeme sandıkları kurar. Her atölye tüm makine ve hayvan üretim sürelerini %2 azaltır.' },
++  { id: 'storage', name: 'Depo Bölgesi', icon: '📦', cost: 1000, description: 'Ahşap ambar, sandıklar ve servis yolu kurar; ambar kapasitesine kalıcı +50 ekler.' },
++  { id: 'decor', name: 'Kasaba Meydanı', icon: '🏡', cost: 700, description: 'Süs havuzu, taş yürüyüş yolu, ağaçlar ve çiçek tarhlarıyla dinlenme bahçesi oluşturur; sipariş ve kervan teslimatlarında %3 ek altın getirir.' },
+ ] as const;
+ export function landDevelopmentOf(s: SaveData, id: string): LandDevelopment | null {
+   return s.ext?.world.landUse?.[id] ?? null;

@@ -1,0 +1,724 @@
+--- /dev/null
++++ Arena-main/ARENA_LAMA_GEZGIN_TUCCAR_ISCI_KULLANIM_TR.md
+@@ -0,0 +1,43 @@
++# ARENA — Lama Kervanlı Gezgin Tüccar ve Sözleşmeli İşçiler
++
++Bu özellik seti Arena projesine eklenmiştir. İnsanlar alınıp satılan eşya/köle olarak modellenmez; oyuncu tüccardan ücretli iş sözleşmesi yaparak işçiyi ekibine katar.
++
++## Oyun içi kullanım
++- **Pazar → Gezgin** sekmesini aç.
++- İlk lama kervanı, kayıtlı oyun zamanına göre başlangıçta yaklaşık 4–8 dakika içinde planlanır.
++- Tüccar ziyaretinde sınırlı stok açılır; stokta bir işçi sözleşmesi ve dönüşümlü nadir çiftlik dekorları bulunur.
++- Tüccar yaklaşık 25 dakika sonra ayrılır. Sonraki gelişler yaklaşık 6 saatlik aralıklarla, küçük bir rastgele sapmayla planlanır.
++- En fazla 4 sözleşmeli işçi ekibe alınabilir.
++
++## İşçi görevleri
++- **Madenci:** Altın Madeni veya Laboratuvar kurulmuşsa gönderilebilir. Görev 18 dakika sürer; tamamlandığında altın ve öz getirir.
++- **Çiftçi:** Tarla alanı varsa gönderilebilir. Görev 10 dakika sürer; ürün getirir. Ambar doluysa ödül kaybolmaz, yer açınca tekrar toplanabilir.
++- **Usta:** Devam eden bir inşaat varsa gönderilebilir. Gönderildiğinde inşaat süresini anında azaltır; görev 12 dakika sonra tamamlanır.
++- Her görev için küçük bir altın iş ücreti alınır. İşçi aynı anda tek görevde olabilir.
++
++## Kayıt uyumluluğu
++Yeni `workforce` kayıt alanı nedeniyle içerik kayıt sürümü 5'ten 6'ya yükseltildi. Eski kayıtlar normalize edilerek yeni varsayılan alanlarla açılır. Daha yeni (7+) sürüm kayıtları eski istemcide yanlışlıkla ezilmesin diye engellenir.
++
++## Değişen / eklenen önemli dosyalar
++- `shared/contract/v3.ts` — işçi ve tüccar veri tipleri, varsayılan kayıt
++- `shared/save.ts` — workforce veri temizliği ve kayıt sürümü
++- `shared/workers/index.ts` — ziyaret, satın alma, görev ve ödül kuralları
++- `src/screens/market/index.ts` — Gezgin sekmesi ve işçi arayüzü
++- `src/styles/garden.css` — tüccar/işçi kartları ve mobil düzen
++- `public/art/llama-caravan.svg` — özel lama kervanı çizimi
++- `tests/workers-trader.test.ts` — yeni özellik testleri
++- `tests/run.ts` — yeni test dosyasının ana test paketine eklenmesi
++
++## Kurulum
++**Tam ZIP:** projeyi komple bununla değiştirerek kullan.
++
++**Yama ZIP:** içindeki `Arena-main/` klasörünün dosyalarını mevcut projenin aynı yollarının üzerine kopyala. Önce mevcut kayıt/proje yedeği al.
++
++## Doğrulama
++- `tsc --noEmit -p tsconfig.json` başarılı.
++- `tests/run.ts`: 520 test başarılı, 0 başarısız.
++- ZIP bütünlük kontrolü yapıldı.
++- Bu ortamda gerçek Android cihaz üzerinde FPS ve dokunmatik kabul testi yapılmadı; Vite üretim derlemesi de bağımlılıklar kurulu olmadığı için çalıştırılmadı.
++
++## Görsel kapsam notu
++Gezgin tüccar, Pazar içindeki **Gezgin** sekmesinde özgün lama kervanı illüstrasyonu ve zamanlı ziyaret/alışveriş arayüzüyle görünür. Şu an oyun dünyasında serbestçe dolaşan, harita üzerinde gerçek zamanlı yürüyen bir 3D NPC değildir.
+
+--- /dev/null
++++ Arena-main/public/art/llama-caravan.svg
+@@ -0,0 +1,63 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 250" role="img" aria-label="Gezgin tüccarın renkli lama kervanı">
++  <defs>
++    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#8ec6ad"/><stop offset="1" stop-color="#e8d69c"/></linearGradient>
++    <linearGradient id="ground" x2="0" y2="1"><stop stop-color="#b2a05b"/><stop offset="1" stop-color="#74633d"/></linearGradient>
++    <linearGradient id="wool" x2="0" y2="1"><stop stop-color="#fff0cb"/><stop offset="1" stop-color="#d6b98b"/></linearGradient>
++    <linearGradient id="blanket" x2="0" y2="1"><stop stop-color="#d95e53"/><stop offset="1" stop-color="#8e3445"/></linearGradient>
++    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%"><feGaussianBlur stdDeviation="5"/></filter>
++  </defs>
++  <rect width="720" height="250" rx="24" fill="url(#sky)"/>
++  <path d="M0 135 95 72l78 51 92-88 105 101 87-70 94 62 80-46 89 55v113H0Z" fill="#678b61" opacity=".75"/>
++  <path d="M0 165 120 120l105 40 104-58 115 65 112-49 164 54v78H0Z" fill="#78965a"/>
++  <g fill="#41684a" opacity=".8"><path d="m38 146 21-48 22 48Zm-7 0h55v13H31ZM640 142l24-56 24 56Zm-7 0h63v14h-63Z"/><path d="m126 130 18-40 19 40Zm-6 0h49v11h-49Z"/></g>
++  <path d="M0 190q150-42 298 0t422-3v63H0Z" fill="url(#ground)"/>
++  <path d="M0 211q170-34 325 0t395-8" fill="none" stroke="#d7bd79" stroke-width="5" stroke-linecap="round" opacity=".65"/>
++  <g opacity=".23" filter="url(#shadow)" fill="#2e261d"><ellipse cx="344" cy="211" rx="180" ry="17"/><ellipse cx="590" cy="213" rx="66" ry="12"/></g>
++  <!-- rear llama -->
++  <g transform="translate(460 65) scale(.64)">
++    <path d="M82 118q-22-10-24 12l-1 48h15l9-35 27 8 7 28h15l-4-48q-16-24-44-13Z" fill="#987356" stroke="#5f4738" stroke-width="5"/>
++    <ellipse cx="115" cy="117" rx="62" ry="41" fill="#e5c99d" stroke="#795b43" stroke-width="5"/>
++    <path d="M150 105q8-47 26-60l9-30 13 31q12 3 20 19l-4 35q-10 27-36 28Z" fill="#ead1a8" stroke="#795b43" stroke-width="5"/>
++    <path d="m174 47 1-31 12 22m20 27 3-35 10 30" fill="#d0a77d" stroke="#795b43" stroke-width="4" stroke-linecap="round"/>
++    <circle cx="194" cy="79" r="4" fill="#382c29"/><ellipse cx="211" cy="99" rx="13" ry="8" fill="#cf9b91"/>
++    <path d="M71 110q41-26 90 5l-9 42q-48 15-81-9Z" fill="#418a78" stroke="#315b4f" stroke-width="5"/>
++    <path d="m84 119 54 25m-42-37 52 23" stroke="#efc86d" stroke-width="6"/>
++  </g>
++  <!-- front llama -->
++  <g transform="translate(190 24)">
++    <path d="M120 151q-24-13-29 14l-5 59h18l12-42 36 5 8 37h18l-1-60q-17-27-57-13Z" fill="#a27a57" stroke="#674c39" stroke-width="6"/>
++    <path d="M228 145q25-14 34 10l9 69h-18l-16-46-36 4-7 42h-18l4-64q18-26 48-15Z" fill="#a27a57" stroke="#674c39" stroke-width="6"/>
++    <ellipse cx="175" cy="130" rx="112" ry="67" fill="url(#wool)" stroke="#87664a" stroke-width="6"/>
++    <path d="M250 125q-2-59 26-91l12-30 18 37q24 9 28 39l-8 48q-15 39-50 39Z" fill="url(#wool)" stroke="#87664a" stroke-width="6"/>
++    <path d="m279 39 2-33 16 27m22 21 8-35 10 31" fill="#d5b58a" stroke="#87664a" stroke-width="5" stroke-linejoin="round"/>
++    <path d="M269 62q13-16 26-1m14 2q13-14 25 2" fill="none" stroke="#977459" stroke-width="4" stroke-linecap="round"/>
++    <circle cx="284" cy="84" r="5" fill="#3c2e28"/><circle cx="320" cy="84" r="5" fill="#3c2e28"/>
++    <ellipse cx="304" cy="109" rx="24" ry="16" fill="#d79d91" stroke="#a66c65" stroke-width="3"/>
++    <path d="M294 115q10 9 20 0" fill="none" stroke="#744c46" stroke-width="3" stroke-linecap="round"/>
++    <!-- colourful woven saddle -->
++    <path d="M79 105q92-42 177 5l-11 79q-76 35-155-4Z" fill="url(#blanket)" stroke="#743346" stroke-width="6"/>
++    <path d="M91 116q74-30 153 2m-151 19q76-30 150 2m-143 20q71-25 135 1" fill="none" stroke="#efc86d" stroke-width="8"/>
++    <path d="m118 108 0 75m48-86 0 96m49-84-1 72" stroke="#f1dc9c" stroke-width="4" opacity=".8"/>
++    <!-- little travel packs -->
++    <rect x="58" y="65" width="49" height="48" rx="9" fill="#9c623e" stroke="#69432d" stroke-width="5"/>
++    <rect x="67" y="54" width="35" height="18" rx="5" fill="#d6a35d" stroke="#69432d" stroke-width="4"/>
++    <path d="M81 67v38m-18-20h39" stroke="#f0d28a" stroke-width="4"/>
++    <rect x="205" y="60" width="48" height="45" rx="8" fill="#486c65" stroke="#304942" stroke-width="5"/>
++    <path d="M229 61v43m-21-22h44" stroke="#d9bc76" stroke-width="4"/>
++    <path d="M57 102q-22 8-27 28m225-23q23 3 34 19" fill="none" stroke="#6f4936" stroke-width="6"/>
++    <g fill="#f3d783"><circle cx="76" cy="117" r="5"/><circle cx="238" cy="118" r="5"/></g>
++  </g>
++  <!-- friendly traveling merchant silhouette -->
++  <g transform="translate(566 82)">
++    <path d="M29 75q-22 9-20 43l-4 42h16l13-38 17 4 3 34h16l-2-55q-7-34-39-30Z" fill="#354b55" stroke="#23363e" stroke-width="5"/>
++    <path d="M20 35q7-25 30-20 19 6 18 27l-10 24-34-2Z" fill="#b9805a" stroke="#704934" stroke-width="5"/>
++    <path d="M11 37q20-23 57-5l-3-19q-36-23-58 11Z" fill="#8d493d" stroke="#63372f" stroke-width="5"/>
++    <path d="M25 65q19 7 35-1l8 23-44 0Z" fill="#c2a45f"/>
++    <path d="M67 79q26-14 30-42" fill="none" stroke="#795638" stroke-width="7" stroke-linecap="round"/>
++    <path d="M94 35v132" stroke="#795638" stroke-width="7" stroke-linecap="round"/>
++    <path d="M18 103 0 145m59-37 24 36" stroke="#b9805a" stroke-width="10" stroke-linecap="round"/>
++    <circle cx="43" cy="43" r="3.5" fill="#362a26"/>
++  </g>
++  <!-- sparkles -->
++  <g fill="#fff0b3"><path d="m385 36 5 14 14 5-14 5-5 14-5-14-14-5 14-5Z"/><path d="m112 72 4 10 10 4-10 4-4 10-4-10-10-4 10-4Z"/><circle cx="430" cy="112" r="4"/></g>
++</svg>
+
+--- a/Arena-main/shared/contract/v3.ts
++++ b/Arena-main/shared/contract/v3.ts
+@@ -57,8 +57,17 @@
+ export interface StallSlot { item: ItemId; qty: number; price: number; soldAt: number }
+ export interface Caravan { order: Order; endsAt: number }
+ export interface TradeState { jobs: Job[]; orders: Order[]; stall: (StallSlot | null)[]; caravan: Caravan | null; nextId: number; mastery?: Partial<Record<FactoryId, number>> }
++export type WorkerSpecialty = 'miner' | 'builder' | 'farmer';
++export type WorkerTask = 'mine' | 'construction' | 'farm';
++export interface WorkerAssignment { task: WorkerTask; startedAt: number; readyAt: number; targetBuildingId?: string }
++export interface ContractWorker { id: string; name: string; specialty: WorkerSpecialty; hiredAt: number; missionsDone: number; assignment: WorkerAssignment | null }
++export type TraderOffer =
++  | { id: string; kind: 'worker'; specialty: WorkerSpecialty; price: number }
++  | { id: string; kind: 'asset'; asset: FarmAssetId; price: number };
++export interface WanderingTrader { id: string; name: string; arrivedAt: number; leavesAt: number; offers: TraderOffer[] }
++export interface WorkforceState { workers: ContractWorker[]; trader: WanderingTrader | null; nextTraderAt: number; nextId: number }
+ export interface WorldState { seed: number; day: string; attacksToday: number; lastAttackAt: Record<string, number>; ownedLand: string[]; landUse?: Record<string, LandDevelopment>; style: WorldStyle; decorations: FarmDecoration[]; assetInventory: Partial<Record<FarmAssetId, number>>; harvests: Partial<Record<FarmHarvestId, number>>; biomes?: Record<string, FarmBiome>; craftJobs?: FarmCraftJob[]; fishReadyAt?: number; seasonalFestival?: { key: string; progress: number; claimed: boolean } }
+-export interface ExtState { garden: GardenState; trade: TradeState; world: WorldState; livestock: LivestockState; progression: ProgressionState }
++export interface ExtState { garden: GardenState; trade: TradeState; world: WorldState; livestock: LivestockState; progression: ProgressionState; workforce: WorkforceState }
+ 
+ export function defaultExt(seed = 1): ExtState {
+   return {
+@@ -67,6 +76,7 @@
+     world: { seed, day: '', attacksToday: 0, lastAttackAt: {}, ownedLand: [], landUse: {}, style: 'living', decorations: [], assetInventory: {}, harvests: {}, biomes: {}, craftJobs: [], fishReadyAt: 0, seasonalFestival: { key: '', progress: 0, claimed: false } },
+     livestock: { pens: {} },
+     progression: { researched: [], event: { week: '', harvests: 0, animalProducts: 0, goods: 0, orders: 0, wins: 0, claimed: false } },
++    workforce: { workers: [], trader: null, nextTraderAt: 0, nextId: 1 },
+   };
+ }
+ export const ensureExt = (s: SaveData): ExtState => (s.ext ??= defaultExt(s.createdAt >>> 0));
+
+--- a/Arena-main/shared/save.ts
++++ b/Arena-main/shared/save.ts
+@@ -10,12 +10,12 @@
+ import { reconcileArmy } from './rules/training';
+ import {
+   ANIMAL_IDS, CROP_IDS, ITEM_IDS, MAX_FIELDS, MAX_SILO_LEVEL, START_FIELDS, defaultExt, siloCapacity,
+-  FARM_PRODUCT_IDS, type AnimalId, type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState, type LandDevelopment, type LivestockPen, type ResearchId, type FarmAssetId, type FarmDecoration, type FarmHarvestId, type FarmBiome, type FarmCraftJob,
++  FARM_PRODUCT_IDS, type AnimalId, type CropId, type ExtState, type FactoryId, type GardenState, type GoodId, type Job, type Order, type StallSlot, type TradeState, type WorldState, type LandDevelopment, type LivestockPen, type ResearchId, type FarmAssetId, type FarmDecoration, type FarmHarvestId, type FarmBiome, type FarmCraftJob, type WorkforceState, type ContractWorker, type WorkerSpecialty, type WorkerTask, type WanderingTrader, type TraderOffer,
+ } from './contract/v3';
+ 
+ export const SAVE_KEY = 'cc2';
+ export const LEGACY_KEY = 'cc';
+-export const CONTENT_REV = 5;
++export const CONTENT_REV = 6;
+ export const BACKUP_KEY = 'cc2.bak';
+ export const LEGACY_CARD_IDS: Readonly<Record<string, string>> = {
+   goat: 'dreadguard', pig: 'sigil_mage', cow: 'oathknight', chicken: 'veilarcher', zebra: 'miregoblin', sheep: 'bonecaller', duck: 'plaguealchemist', horse: 'hellbrute', fox: 'shadeassassin', bear: 'obsidiangolem',
+@@ -282,6 +282,49 @@
+   const researched = Array.isArray(raw.researched) ? Array.from(new Set(raw.researched.filter((x): x is ResearchId => typeof x === 'string' && RESEARCH_IDS.includes(x as ResearchId)))).slice(0, RESEARCH_IDS.length) : [];
+   return { researched, event: { week: str(v.week, '', 16), harvests: int(v.harvests, 0, 0, 1e6), animalProducts: int(v.animalProducts, 0, 0, 1e6), goods: int(v.goods, 0, 0, 1e6), orders: int(v.orders, 0, 0, 1e6), wins: int(v.wins, 0, 0, 1e6), claimed: v.claimed === true } };
+ }
++const WORKER_SPECIALTIES: readonly WorkerSpecialty[] = ['miner', 'builder', 'farmer'];
++const WORKER_TASKS: readonly WorkerTask[] = ['mine', 'construction', 'farm'];
++const WORKER_ASSETS: readonly FarmAssetId[] = ['cherry_tree', 'apple_tree', 'peach_tree', 'pear_tree', 'orange_tree', 'plum_tree', 'oak_tree', 'willow_tree', 'flower_bed', 'lavender_bed', 'river', 'waterfall', 'wood_bridge', 'stone_bridge', 'watermill', 'lily_pond', 'duck_pond', 'fountain', 'fishing_pier', 'stone_path', 'dirt_path', 'gravel_path', 'wood_walkway', 'spring_arch', 'summer_lantern', 'autumn_bale', 'winter_lights'];
++function cleanWorkforce(raw: unknown, fb: WorkforceState): WorkforceState {
++  if (!isObj(raw)) return fb;
++  const workers: ContractWorker[] = [];
++  const seen = new Set<string>();
++  if (Array.isArray(raw.workers)) for (const v of raw.workers.slice(0, 4)) {
++    if (!isObj(v)) continue;
++    const id = extId(v.id), specialty = pickId(WORKER_SPECIALTIES, v.specialty), hiredAt = tm(v.hiredAt);
++    if (!id || !specialty || hiredAt === null || seen.has(id)) continue;
++    seen.add(id);
++    let assignment: ContractWorker['assignment'] = null;
++    if (isObj(v.assignment)) {
++      const task = pickId(WORKER_TASKS, v.assignment.task), startedAt = tm(v.assignment.startedAt), readyAt = tm(v.assignment.readyAt);
++      const targetBuildingId = extId(v.assignment.targetBuildingId);
++      if (task && startedAt !== null && readyAt !== null && readyAt >= startedAt) assignment = { task, startedAt, readyAt, ...(targetBuildingId ? { targetBuildingId } : {}) };
++    }
++    workers.push({ id, name: str(v.name, 'Çiftlik işçisi', 28), specialty, hiredAt, missionsDone: int(v.missionsDone, 0, 0, 1e6), assignment });
++  }
++  let trader: WorkforceState['trader'] = null;
++  if (isObj(raw.trader)) {
++    const id = extId(raw.trader.id), arrivedAt = tm(raw.trader.arrivedAt), leavesAt = tm(raw.trader.leavesAt);
++    if (id && arrivedAt !== null && leavesAt !== null && leavesAt >= arrivedAt) {
++      const offers: TraderOffer[] = [];
++      if (Array.isArray(raw.trader.offers)) for (const o of raw.trader.offers.slice(0, 5)) {
++        if (!isObj(o)) continue;
++        const oid = extId(o.id), kind = o.kind, price = qty(o.price, 1e6);
++        if (!oid || price === null || price < 1 || offers.some(x => x.id === oid)) continue;
++        if (kind === 'worker') {
++          const specialty = pickId(WORKER_SPECIALTIES, o.specialty);
++          if (specialty) offers.push({ id: oid, kind, specialty, price });
++        } else if (kind === 'asset') {
++          const asset = pickId(WORKER_ASSETS, o.asset);
++          if (asset) offers.push({ id: oid, kind, asset, price });
++        }
++      }
++      trader = { id, name: str(raw.trader.name, 'Gezgin Tüccar', 32), arrivedAt, leavesAt, offers };
++    }
++  }
++  return { workers, trader, nextTraderAt: tm(raw.nextTraderAt) ?? 0, nextId: int(raw.nextId, 1, 1, 1e9) };
++}
++
+ export function cleanExt(raw: unknown, fb: ExtState): ExtState {
+   if (!isObj(raw)) return fb;
+   const progression = cleanProgression(raw.progression, fb.progression);
+@@ -300,7 +343,7 @@
+       else delete world.harvests[id];
+     }
+   }
+-  return { garden, trade: cleanTrade(raw.trade, fb.trade), world, livestock: cleanLivestock(raw.livestock, fb.livestock), progression };
++  return { garden, trade: cleanTrade(raw.trade, fb.trade), world, livestock: cleanLivestock(raw.livestock, fb.livestock), progression, workforce: cleanWorkforce(raw.workforce, fb.workforce) };
+ }
+ 
+ /** Deste ve orduyu birbiriyle ve sahip olunan kartlarla uyumlu hale getirir. */
+
+--- /dev/null
++++ Arena-main/shared/workers/index.ts
+@@ -0,0 +1,158 @@
++// Gezgin tüccar ve sözleşmeli işçi sistemi.
++// İnsanlar eşya gibi alınıp satılmaz: oyuncu ücretli iş sözleşmeleri yapar.
++import type { SaveData } from '../types';
++import {
++  CROP_IDS, ensureExt, addItem, totalItems, inventoryCapacity,
++  type ContractWorker, type FarmAssetId, type TraderOffer, type WorkerSpecialty, type WorkerTask,
++} from '../contract/v3';
++import { FARM_ASSETS } from '../living-world';
++import { addGold } from '../rules/progress';
++import { essenceCap } from '../rules/farm';
++import { hashStr, mulberry32, pick, rngInt, shuffle } from '../rng';
++
++export const MAX_CONTRACT_WORKERS = 4;
++export const TRADER_STAY_MS = 25 * 60_000;
++export const TRADER_INTERVAL_MS = 6 * 60 * 60_000;
++const MIN = 60_000;
++const SPECIALTY_NAMES: Record<WorkerSpecialty, string> = { miner: 'Madenci', builder: 'Usta', farmer: 'Çiftçi' };
++const TASK_NAMES: Record<WorkerTask, string> = { mine: 'Madene', construction: 'Şantiyeye', farm: 'Tarlaya' };
++const HIRE_COST: Record<WorkerSpecialty, number> = { miner: 950, builder: 1150, farmer: 850 };
++const MISSION_COST: Record<WorkerTask, number> = { mine: 35, construction: 50, farm: 25 };
++const MISSION_TIME: Record<WorkerTask, number> = { mine: 18 * MIN, construction: 12 * MIN, farm: 10 * MIN };
++const VISITOR_NAMES = ['Gezgin Tüccar Rüzgâr', 'Kervancı Mira', 'Yolcu Poyraz', 'Gezgin Tüccar Lora'];
++const WORKER_NAMES = ['Arin', 'Mira', 'Bora', 'Deren', 'Ekin', 'Kaya', 'Lina', 'Mert', 'Nora', 'Rüzgâr', 'Suna', 'Tuna'];
++const RARE_ASSETS: readonly FarmAssetId[] = [
++  'waterfall', 'wood_bridge', 'stone_bridge', 'watermill', 'lily_pond', 'duck_pond',
++  'fountain', 'fishing_pier', 'willow_tree', 'spring_arch', 'summer_lantern', 'autumn_bale', 'winter_lights',
++];
++
++export interface WorkerResult { ok: boolean; reason?: string; worker?: ContractWorker; reward?: { gold?: number; essence?: number; crop?: string; amount?: number; speedMinutes?: number } }
++const fail = (reason: string): WorkerResult => ({ ok: false, reason });
++const workerOf = (s: SaveData, id: string): ContractWorker | undefined => ensureExt(s).workforce.workers.find(w => w.id === id);
++
++/** Tüccar ziyaretini kayıtlı ve deterministik biçimde günceller. İlk karşılaşma kısa bir bekleme süresiyle planlanır. */
++export function refreshWanderingTrader(s: SaveData, now: number): void {
++  if (!Number.isFinite(now) || now < 0) return;
++  const wf = ensureExt(s).workforce;
++  if (wf.trader && now >= wf.trader.leavesAt) wf.trader = null;
++  if (!wf.nextTraderAt) {
++    const rng = mulberry32((ensureExt(s).world.seed ^ hashStr('first-llama-visit')) >>> 0);
++    wf.nextTraderAt = now + rngInt(rng, 4, 8) * MIN;
++  }
++  if (wf.trader || now < wf.nextTraderAt) return;
++
++  const visitNo = Math.floor(now / TRADER_INTERVAL_MS);
++  const rng = mulberry32((ensureExt(s).world.seed ^ hashStr(`llama-merchant:${visitNo}:${wf.nextId}`)) >>> 0);
++  const visitId = `llama-${visitNo.toString(36)}-${wf.nextId.toString(36)}`;
++  const offers: TraderOffer[] = [];
++  if (wf.workers.length < MAX_CONTRACT_WORKERS) {
++    const specialty = pick(rng, ['miner', 'builder', 'farmer'] as const);
++    offers.push({ id: `${visitId}-worker`, kind: 'worker', specialty, price: HIRE_COST[specialty] });
++  }
++  const assets = shuffle(rng, [...RARE_ASSETS]).slice(0, 3);
++  for (let i = 0; i < assets.length; i++) {
++    const asset = assets[i]!;
++    const def = FARM_ASSETS.find(x => x.id === asset)!;
++    offers.push({ id: `${visitId}-asset-${i}`, kind: 'asset', asset, price: def.price });
++  }
++  wf.trader = { id: visitId, name: pick(rng, VISITOR_NAMES), arrivedAt: now, leavesAt: now + TRADER_STAY_MS, offers };
++  wf.nextTraderAt = now + TRADER_INTERVAL_MS + rngInt(rng, 0, 90) * MIN;
++  wf.nextId++;
++}
++
++export function buyTraderOffer(s: SaveData, offerId: string, now: number): WorkerResult {
++  const wf = ensureExt(s).workforce, trader = wf.trader;
++  if (!trader || now >= trader.leavesAt) return fail('Gezgin tüccar artık burada değil.');
++  const index = trader.offers.findIndex(o => o.id === offerId);
++  if (index < 0) return fail('Bu teklif artık stokta yok.');
++  const offer = trader.offers[index]!;
++  if (s.res.gold < offer.price) return fail(`Yeterli altın yok. ${offer.price.toLocaleString('tr-TR')} altın gerekiyor.`);
++
++  if (offer.kind === 'worker') {
++    if (wf.workers.length >= MAX_CONTRACT_WORKERS) return fail(`En fazla ${MAX_CONTRACT_WORKERS} sözleşmeli işçi çalıştırabilirsin.`);
++    const rng = mulberry32((ensureExt(s).world.seed ^ hashStr(`${trader.id}:${offer.id}:name`)) >>> 0);
++    const name = pick(rng, WORKER_NAMES);
++    const id = `worker-${wf.nextId.toString(36)}`;
++    s.res.gold -= offer.price;
++    const worker: ContractWorker = { id, name, specialty: offer.specialty, hiredAt: now, missionsDone: 0, assignment: null };
++    wf.workers.push(worker); wf.nextId++;
++    trader.offers.splice(index, 1);
++    return { ok: true, worker };
++  }
++
++  const stored = ensureExt(s).world.assetInventory[offer.asset] ?? 0;
++  if (stored >= 100) return fail('Bu dekorun çiftlik deposu dolu.');
++  s.res.gold -= offer.price;
++  ensureExt(s).world.assetInventory[offer.asset] = stored + 1;
++  trader.offers.splice(index, 1);
++  return { ok: true };
++}
++
++/** Aktif maden yapısı: altın madeni veya öz laboratuvarı. */
++export function hasMine(s: SaveData): boolean {
++  return s.farm.buildings.some(b => (b.kind === 'goldfield' || b.kind === 'lab') && b.level >= 1 && !b.upgrading);
++}
++export function activeConstruction(s: SaveData): { id: string; name: string; endsAt: number }[] {
++  const labels: Record<string, string> = { barn: 'Ambar', shelter: 'Sığınak', camp: 'Kamp', goldfield: 'Altın Madeni', storage: 'Depo', lab: 'Laboratuvar', tower: 'Kule', archer: 'Okçu Kulesi', mortar: 'Havan', shrine: 'Tapınak', fence: 'Çit', board: 'Görev Panosu', clanhouse: 'Klan Evi' };
++  return s.farm.buildings.filter(b => !!b.upgrading).map(b => ({ id: b.id, name: labels[b.kind] ?? b.kind, endsAt: b.upgrading!.endsAt }));
++}
++
++export function sendWorker(s: SaveData, workerId: string, task: WorkerTask, now: number, targetBuildingId?: string): WorkerResult {
++  const w = workerOf(s, workerId);
++  if (!w) return fail('İşçi bulunamadı.');
++  if (w.assignment) return fail('Bu işçi hâlâ görevde. Önce görevini tamamlayıp ödülünü al.');
++  if (!['mine', 'construction', 'farm'].includes(task)) return fail('Geçersiz görev.');
++
++  let target: SaveData['farm']['buildings'][number] | undefined;
++  if (task === 'mine' && !hasMine(s)) return fail('Önce Altın Madeni veya Laboratuvar kurmalısın.');
++  if (task === 'construction') {
++    target = s.farm.buildings.find(b => b.id === targetBuildingId && !!b.upgrading);
++    if (!target?.upgrading) return fail('İşçi göndermek için devam eden bir inşaat seçmelisin.');
++  }
++  if (task === 'farm' && !ensureExt(s).garden.fields.length) return fail('Önce tarla alanı açmalısın.');
++  const wage = MISSION_COST[task];
++  if (s.res.gold < wage) return fail(`Görev ücreti için ${wage} altın gerekiyor.`);
++
++  let speedMinutes = 0;
++  if (task === 'construction' && target?.upgrading) {
++    const desired = w.specialty === 'builder' ? 15 : 8;
++    const before = target.upgrading.endsAt;
++    target.upgrading.endsAt = Math.max(now + MIN, before - desired * MIN);
++    speedMinutes = Math.max(0, Math.floor((before - target.upgrading.endsAt) / MIN));
++  }
++  s.res.gold -= wage;
++  w.assignment = { task, startedAt: now, readyAt: now + MISSION_TIME[task], ...(task === 'construction' && targetBuildingId ? { targetBuildingId } : {}) };
++  return { ok: true, worker: w, reward: speedMinutes ? { speedMinutes } : undefined };
++}
++
++export function collectWorkerTask(s: SaveData, workerId: string, now: number): WorkerResult {
++  const w = workerOf(s, workerId), a = w?.assignment;
++  if (!w || !a) return fail('Toplanacak işçi görevi yok.');
++  if (now < a.readyAt) return fail(`Görev henüz bitmedi. ${Math.ceil((a.readyAt - now) / MIN)} dakika daha gerekiyor.`);
++
++  let reward: NonNullable<WorkerResult['reward']> = {};
++  if (a.task === 'mine') {
++    const gold = w.specialty === 'miner' ? 125 : 85;
++    const maxEssence = essenceCap(s);
++    const essence = Math.min(w.specialty === 'miner' ? 4 : 2, Math.max(0, maxEssence - s.res.essence));
++    addGold(s, gold); s.res.essence += essence;
++    reward = { gold, essence };
++  } else if (a.task === 'farm') {
++    const rng = mulberry32((ensureExt(s).world.seed ^ hashStr(`${w.id}:${a.startedAt}:harvest`)) >>> 0);
++    const crop = pick(rng, CROP_IDS);
++    const amount = w.specialty === 'farmer' ? 6 : 4;
++    if (totalItems(s) + amount > inventoryCapacity(s)) return fail('Ambar dolu. Yer açınca işçi ödülünü tekrar toplayabilirsin.');
++    if (!addItem(s, crop, amount)) return fail('Ürün ambara eklenemedi.');
++    reward = { crop, amount };
++  } else if (a.task === 'construction') {
++    const gold = w.specialty === 'builder' ? 45 : 25;
++    addGold(s, gold);
++    reward = { gold };
++  }
++  w.assignment = null; w.missionsDone++;
++  return { ok: true, worker: w, reward };
++}
++
++export const workerSpecialtyName = (specialty: WorkerSpecialty): string => SPECIALTY_NAMES[specialty];
++export const workerTaskName = (task: WorkerTask): string => TASK_NAMES[task];
++export const workerHireCost = (specialty: WorkerSpecialty): number => HIRE_COST[specialty];
+
+--- a/Arena-main/src/screens/market/index.ts
++++ b/Arena-main/src/screens/market/index.ts
+@@ -8,11 +8,12 @@
+ import { bar, btn, icon, setBar } from '../../ui/widgets';
+ import { h, clear, append, type Child } from '../../ui/dom';
+ import { fmtDur, fmtNum } from '../../ui/format';
+-import { ensureExt, itemCount, ITEM_NAMES, type AnimalId, type FactoryId, type ItemId, type ResearchId, type FarmAssetId, type FarmHarvestId } from '../../../shared/contract/v3';
++import { ensureExt, itemCount, ITEM_NAMES, type AnimalId, type FactoryId, type ItemId, type ResearchId, type FarmAssetId, type FarmHarvestId, type WorkerTask } from '../../../shared/contract/v3';
+ import { FARM_ASSETS, FARM_CRAFTS, HARVEST_ICONS, HARVEST_NAMES, HARVEST_PRICES, buyFarmAsset, craftFarmGood, collectFarmCraft, sellFarmHarvest, seasonAt, SEASON_ICONS, SEASON_NAMES, seasonalFestivalView, claimSeasonalFestival } from '../../../shared/living-world';
+ import { collectJob, collectStall, fulfillCaravan, fulfillOrder, listOnStall, priceRange, refreshTrade, startJob } from '../../../shared/trade';
+ import { ANIMALS, buildPen, buyAnimals, collectPen, feedPen, livestockView } from '../../../shared/livestock';
+ import { RESEARCH, claimEvent, eventView, researchStatus, unlockResearch } from '../../../shared/progression';
++import { activeConstruction, buyTraderOffer, collectWorkerTask, hasMine, refreshWanderingTrader, sendWorker, workerSpecialtyName } from '../../../shared/workers';
+ import { siloView } from '../garden/model';
+ import { itemIcon, needChips, openWindow, shake } from '../garden/ui';
+ import {
+@@ -20,9 +21,9 @@
+   tradeNeedsRefresh, tradeOf, type CaravanView, type FactoryView, type OrderView, type StallView,
+ } from './model';
+ 
+-export type MarketTab = 'make' | 'orders' | 'stall' | 'caravan' | 'animals' | 'research' | 'event' | 'nature';
++export type MarketTab = 'make' | 'orders' | 'stall' | 'caravan' | 'trader' | 'animals' | 'research' | 'event' | 'nature';
+ const TABS: { id: MarketTab; label: string }[] = [
+-  { id: 'make', label: 'Üretim' }, { id: 'orders', label: 'Sipariş' }, { id: 'stall', label: 'Tezgâh' }, { id: 'caravan', label: 'Kervan' },
++  { id: 'make', label: 'Üretim' }, { id: 'orders', label: 'Sipariş' }, { id: 'stall', label: 'Tezgâh' }, { id: 'caravan', label: 'Kervan' }, { id: 'trader', label: 'Gezgin' },
+   { id: 'animals', label: 'Hayvanlar' }, { id: 'research', label: 'Araştırma' }, { id: 'event', label: 'Etkinlik' }, { id: 'nature', label: 'Doğa Marketi' },
+ ];
+ const FACTORY_GLYPH: Record<FactoryId, string> = { mill: '⚙️', bakery: '🔥', cauldron: '⚗️', feedmill: '🌽', dairy: '🧀' };
+@@ -44,7 +45,7 @@
+ function openMarket(tab?: MarketTab): void {
+   if (tab && TABS.some(t => t.id === tab)) tabSel = tab;
+   if (live) { live.show(tabSel); return; }   // zaten açık: yalnızca sekmeye geç
+-  update(s => { ensureExt(s); refreshTrade(s, now()); });
++  update(s => { ensureExt(s); refreshTrade(s, now()); refreshWanderingTrader(s, now()); });
+   const win = openWindow({ id: 'market', title: 'Pazar', cls: 'gd-market' });
+   const { scope } = win;
+ 
+@@ -69,10 +70,10 @@
+ 
+   const sigOf = (): string => {
+     const s = getSave();
+-    return JSON.stringify([tabSel, tradeOf(s), s.ext?.garden.inventory, s.ext?.garden.siloLevel, s.profile.level, s.ext?.livestock, s.ext?.progression, s.ext?.world.landUse, s.ext?.world.style, s.ext?.world.decorations, s.ext?.world.assetInventory, s.ext?.world.harvests, s.ext?.world.craftJobs, s.ext?.world.seasonalFestival, s.ext?.garden.inventory]);
++    return JSON.stringify([tabSel, tradeOf(s), s.ext?.garden.inventory, s.ext?.garden.siloLevel, s.profile.level, s.ext?.livestock, s.ext?.progression, s.ext?.world.landUse, s.ext?.world.style, s.ext?.world.decorations, s.ext?.world.assetInventory, s.ext?.world.harvests, s.ext?.world.craftJobs, s.ext?.world.seasonalFestival, s.ext?.garden.inventory, s.ext?.workforce]);
+   };
+ 
+-  function refreshNow(): void { lastRefresh = now(); update(s => { refreshTrade(s, now()); }); }
++  function refreshNow(): void { lastRefresh = now(); update(s => { refreshTrade(s, now()); refreshWanderingTrader(s, now()); }); }
+ 
+   /* ───── yardımcı çizimler ───── */
+   const secTitle = (t: string): HTMLElement => h('div', { class: 'gd-sec' }, t);
+@@ -250,6 +251,102 @@
+       } }),
+       v.canFulfill ? null : h('p', { class: 'gd-hint' }, v.expired ? 'Kervan yoluna devam etti.' : 'Eksik ürünleri tamamla; kervan süresi dolmadan yetiş.'));
+     box.appendChild(card);
++    return box;
++  }
++
++  /* ───── sekme: lama kervanlı gezgin tüccar + sözleşmeli işçiler ───── */
++  function tabTrader(): HTMLElement {
++    const save = getSave(), t = now(), wf = ensureExt(save).workforce;
++    const box = h('div', { class: 'gd-list gd-trader-view' });
++    const visitor = wf.trader;
++    if (!visitor || visitor.leavesAt <= t) {
++      box.appendChild(h('div', { class: 'gd-card gd-trader-wait' },
++        h('div', { class: 'gd-trader-llama' }, h('img', { src: '/art/llama-caravan.svg', alt: 'Uzakta yaklaşan lama kervanı' })),
++        h('b', { class: 'gd-card-title' }, 'Gezgin tüccar yolda'),
++        h('p', { class: 'gd-hint' }, 'Lama kervanı belli aralıklarla çiftliğine uğrar. Özel dekorlar ve yeni iş sözleşmeleri getirir.'),
++        wf.nextTraderAt > t ? h('p', { class: 'gd-arrival num' }, 'Tahmini geliş: ', timer(wf.nextTraderAt, { done: 'Kapıda!' })) : h('p', { class: 'gd-arrival' }, 'Kervan yaklaşıyor…')));
++    } else {
++      const hero = h('div', { class: 'gd-card gd-trader-hero' });
++      add(hero,
++        h('div', { class: 'gd-trader-caravan-art' }, h('img', { src: '/art/llama-caravan.svg', alt: 'Gezgin tüccar ve yük taşıyan lama kervanı' })),
++        h('div', { class: 'gd-trader-intro' },
++          h('div', { class: 'gd-card-head row' }, h('b', { class: 'gd-card-title grow' }, visitor.name), h('span', { class: 'pill pill-green' }, 'ÇİFTLİKTE')),
++          h('p', { class: 'gd-hint' }, 'Lama kervanı mola verdi! Stoklar sınırlı; tüccar ayrılmadan alışverişini tamamla.'),
++          h('p', { class: 'gd-arrival num' }, 'Ayrılmasına: ', timer(visitor.leavesAt, { done: 'Kervan ayrıldı' }))));
++      box.appendChild(hero);
++      box.appendChild(secTitle('🎒 Gezginin değişken tezgâhı'));
++      if (!visitor.offers.length) box.appendChild(empty('Bu ziyaretteki tüm ürünler tükendi. Bir sonraki kervanı bekle.'));
++      for (const offer of visitor.offers) {
++        const card = h('div', { class: 'gd-card gd-trader-offer' });
++        if (offer.kind === 'worker') {
++          const role = workerSpecialtyName(offer.specialty);
++          const glyph = offer.specialty === 'miner' ? '⛏️' : offer.specialty === 'builder' ? '🛠️' : '🌱';
++          add(card,
++            h('div', { class: 'gd-card-head row' }, h('span', { class: 'gd-fglyph' }, glyph), h('b', { class: 'gd-card-title grow' }, `${role} işçi sözleşmesi`), h('span', { class: 'pill' }, 'Yeni ekip üyesi')),
++            h('p', { class: 'gd-hint' }, 'İşe alındığında madene, şantiyeye veya tarlaya görev verebilirsin. Her görev için küçük bir iş ücreti ödenir.'),
++            btn(`Sözleşme yap · ${fmtNum(offer.price)} altın`, { kind: 'yellow', block: true, disabled: save.res.gold < offer.price || wf.workers.length >= 4, onClick: () => {
++              const r = update(s => buyTraderOffer(s, offer.id, now()));
++              if (r.ok) { sfx('coin'); shell.toast(`${r.worker?.name ?? role} ekibe katıldı.`, 'ok'); renderAll(true); }
++              else fail(card, r.reason, 'İş sözleşmesi yapılamadı.');
++            } }));
++        } else {
++          const asset = FARM_ASSETS.find(x => x.id === offer.asset);
++          add(card,
++            h('div', { class: 'gd-card-head row' }, h('span', { class: 'gd-fglyph' }, asset?.icon ?? '🎁'), h('b', { class: 'gd-card-title grow' }, asset?.name ?? 'Nadir çiftlik dekoru'), h('span', { class: 'pill pill-green' }, 'Özel stok')),
++            h('p', { class: 'gd-hint' }, asset?.description ?? 'Gezgin tüccarın sınırlı dekor ürünü.'),
++            btn(`Satın al · ${fmtNum(offer.price)} altın`, { kind: 'yellow', block: true, disabled: save.res.gold < offer.price || (save.ext!.world.assetInventory[offer.asset] ?? 0) >= 100, onClick: () => {
++              const r = update(s => buyTraderOffer(s, offer.id, now()));
++              if (r.ok) { sfx('coin'); shell.toast(`${asset?.name ?? 'Dekor'} çiftlik deposuna eklendi.`, 'ok'); renderAll(true); }
++              else fail(card, r.reason, 'Satın alma başarısız.');
++            } }));
++        }
++        box.appendChild(card);
++      }
++    }
++
++    box.appendChild(secTitle(`👷 İş ekibi · ${wf.workers.length}/4`));
++    if (!wf.workers.length) box.appendChild(empty('Henüz sözleşmeli işçin yok. Gezgin tüccar geldiğinde işçi sözleşmesi bulabilirsin.'));
++    const builds = activeConstruction(save);
++    const mineReady = hasMine(save);
++    for (const worker of wf.workers) {
++      const task = worker.assignment;
++      const card = h('div', { class: 'gd-card gd-worker-card' + (task ? ' working' : '') });
++      const roleIcon = worker.specialty === 'miner' ? '⛏️' : worker.specialty === 'builder' ? '🛠️' : '🌱';
++      card.appendChild(h('div', { class: 'gd-card-head row' }, h('span', { class: 'gd-fglyph' }, roleIcon), h('b', { class: 'gd-card-title grow' }, worker.name), h('span', { class: 'pill' }, workerSpecialtyName(worker.specialty)), h('span', { class: 'gd-worker-count' }, `${worker.missionsDone} görev`)));
++      if (task) {
++        const done = task.readyAt <= t;
++        card.appendChild(h('p', { class: 'gd-hint' }, done ? `${task.task === 'mine' ? 'Maden' : task.task === 'farm' ? 'Tarla' : 'İnşaat'} görevi tamamlandı. Ödülünü toplayabilirsin.` : `${task.task === 'mine' ? 'Madende çalışıyor' : task.task === 'farm' ? 'Tarlada çalışıyor' : 'Şantiyede çalışıyor'} · `, done ? null : timer(task.readyAt, { done: 'Ödül hazır' })));
++        if (done) card.appendChild(btn('Görev ödülünü topla', { kind: 'yellow', block: true, onClick: () => {
++          const r = update(s => collectWorkerTask(s, worker.id, now()));
++          if (r.ok) {
++            const q = r.reward ?? {};
++            const msg = q.crop ? `+${q.amount} ${ITEM_NAMES[q.crop as ItemId] ?? q.crop}` : `+${q.gold ?? 0} altın · +${q.essence ?? 0} öz`;
++            sfx('collect'); shell.toast(`${worker.name}: ${msg}`, 'ok'); renderAll(true);
++          } else fail(card, r.reason, 'Görev ödülü alınamadı.');
++        } }));
++      } else {
++        card.appendChild(h('p', { class: 'gd-hint' }, 'Boşta. Bir görev seç; görev ücreti gönderirken alınır.'));
++        const actions = h('div', { class: 'gd-worker-actions' });
++        actions.appendChild(btn(`⛏️ Madene gönder · 35 altın`, { kind: 'wood', size: 'sm', disabled: !mineReady || save.res.gold < 35, onClick: () => dispatch('mine') }));
++        actions.appendChild(btn(`🌾 Tarlaya gönder · 25 altın`, { kind: 'wood', size: 'sm', disabled: save.res.gold < 25, onClick: () => dispatch('farm') }));
++        if (builds.length) {
++          for (const build of builds) actions.appendChild(btn(`🔨 ${build.name} şantiyesi · 50 altın`, { kind: 'wood', size: 'sm', disabled: save.res.gold < 50, onClick: () => dispatch('construction', build.id) }));
++        } else {
++          actions.appendChild(btn('🔨 Şantiyeye gönder', { kind: 'wood', size: 'sm', disabled: true, onClick: () => undefined }));
++        }
++        card.appendChild(actions);
++      }
++      box.appendChild(card);
++      function dispatch(kind: WorkerTask, targetId?: string): void {
++        const r = update(s => sendWorker(s, worker.id, kind, now(), targetId));
++        if (r.ok) {
++          sfx('build');
++          shell.toast(kind === 'construction' ? `İnşaat ${r.reward?.speedMinutes ?? 0} dakika hızlandı.` : `${worker.name} ${kind === 'mine' ? 'madene' : 'tarlaya'} gönderildi.`, 'ok');
++          renderAll(true);
++        } else fail(card, r.reason, 'İşçi göreve gönderilemedi.');
++      }
++    }
++    box.appendChild(h('p', { class: 'gd-hint gd-worker-footnote' }, 'Madenci öz ve altın toplar; usta seçilen yapının inşaat süresini kısaltır; çiftçi ambara ürün getirir. İşçiler satın alınmaz veya satılmaz: tüccarla ücretli sözleşme yaparak ekibe katılırlar.'));
+     return box;
+   }
+ 
+@@ -444,7 +541,7 @@
+     const s = getSave(), t = now();
+     ticks = [];
+     clear(content);
+-    content.appendChild(tabSel === 'make' ? tabMake() : tabSel === 'orders' ? tabOrders() : tabSel === 'stall' ? tabStall() : tabSel === 'caravan' ? tabCaravan() : tabSel === 'animals' ? tabAnimals() : tabSel === 'research' ? tabResearch() : tabSel === 'nature' ? tabNature() : tabEvent());
++    content.appendChild(tabSel === 'make' ? tabMake() : tabSel === 'orders' ? tabOrders() : tabSel === 'stall' ? tabStall() : tabSel === 'caravan' ? tabCaravan() : tabSel === 'trader' ? tabTrader() : tabSel === 'animals' ? tabAnimals() : tabSel === 'research' ? tabResearch() : tabSel === 'nature' ? tabNature() : tabEvent());
+     const silo = siloView(s);
+     setBar(siloBar, silo.frac, `Ambar ${fmtNum(silo.used)}/${fmtNum(silo.cap)}`);
+     siloRow.classList.toggle('full', silo.full);
+@@ -453,6 +550,7 @@
+       orders: orderViews(s).some(o => o.canFulfill),
+       stall: stallViews(s, t).some(x => x.state === 'sold'),
+       caravan: !!caravanView(s, t)?.canFulfill,
++      trader: !!s.ext?.workforce.trader && s.ext.workforce.trader.leavesAt > t,
+       animals: livestockView(s, t).some(x => x.canCollect),
+       research: RESEARCH.some(x => researchStatus(s, x.id).ok),
+       event: eventView(s, t).complete && !eventView(s, t).claimed,
+@@ -472,9 +570,13 @@
+       if (left <= 0) { if (k.el.textContent !== k.done) { k.el.textContent = k.done; if (k.flip) flipped = true; } }
+       else k.el.textContent = fmtDur(left / 1000);
+     }
+-    const trade = tradeOf(getSave());
++    const current = getSave();
++    const trade = tradeOf(current);
+     const next = nextTradeEvent(trade, lastRefresh);   // lastRefresh'ten sonra gelen ilk olay
+-    const due = (next != null && next <= t) || (tradeNeedsRefresh(trade, t) && t - lastRefresh >= REFRESH_IDLE_MS) || t - lastRefresh >= REFRESH_SLOW_MS;
++    const workforce = current.ext?.workforce;
++    // Tüccar geliş/ayrılış anında da kayıt güncellensin; yalnızca sayaç metni değişmesin.
++    const traderDue = !!workforce && ((workforce.nextTraderAt > 0 && workforce.nextTraderAt <= t) || (!!workforce.trader && workforce.trader.leavesAt <= t));
++    const due = traderDue || (next != null && next <= t) || (tradeNeedsRefresh(trade, t) && t - lastRefresh >= REFRESH_IDLE_MS) || t - lastRefresh >= REFRESH_SLOW_MS;
+     if (due) refreshNow();
+     if (flipped) renderAll(true);   // (kayıt değiştiyse abonelik zaten çizdi)
+   }
+
+--- a/Arena-main/src/styles/garden.css
++++ b/Arena-main/src/styles/garden.css
+@@ -139,3 +139,26 @@
+ 
+ /* Living World: makine ustalığı ilerleme göstergesi */
+ .gd-mastery{font-size:.72rem;color:var(--muted,#b6a9bf);margin:.45rem 0 .2rem}.gd-mastery b{color:var(--gold,#f3c34e)}.gd-mastery-track{height:5px;border-radius:99px;overflow:hidden;background:rgba(12,8,20,.45);border:1px solid rgba(255,255,255,.08);margin-bottom:.55rem}.gd-mastery-track i{display:block;height:100%;background:linear-gradient(90deg,#9d6bd0,#f0c14b);border-radius:99px}
++
++/* Gezgin tüccar: lama kervanı ve işçi sözleşmeleri */
++.gd-trader-view { gap: 10px; }
++.gd-trader-hero { overflow: hidden; position: relative; border-color: rgba(207, 164, 85, .7); background: linear-gradient(135deg, rgba(91, 59, 31, .96), rgba(42, 35, 30, .98) 62%, rgba(27, 44, 35, .96)); }
++.gd-trader-caravan-art { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 94px; margin: -4px -4px 8px; border-radius: 12px; background: radial-gradient(ellipse at 50% 95%, rgba(255, 205, 110, .22), transparent 64%), linear-gradient(90deg, rgba(111, 79, 47, .52), rgba(54, 77, 52, .58)); }
++.gd-trader-caravan-art span { display: inline-block; font-size: clamp(30px, 8vw, 48px); filter: drop-shadow(0 4px 2px rgba(0,0,0,.38)); animation: gdLlamaBob 2.8s ease-in-out infinite; }
++.gd-trader-caravan-art span:nth-child(2) { font-size: 32px; animation-delay: .25s; }
++.gd-trader-caravan-art span:nth-child(3) { animation-delay: .5s; }
++.gd-trader-intro { padding: 0 2px 2px; }
++.gd-trader-wait { text-align: center; padding: 20px 14px; background: linear-gradient(145deg, rgba(72, 58, 42, .94), rgba(31, 43, 35, .96)); }
++.gd-trader-llama { font-size: 54px; margin-bottom: 4px; animation: gdLlamaBob 2.8s ease-in-out infinite; }
++.gd-arrival { margin: 6px 0 0; color: #f7d58b; font-weight: 800; }
++.gd-trader-offer { border-color: rgba(194, 154, 83, .42); }
++.gd-worker-card.working { border-color: rgba(102, 174, 128, .58); }
++.gd-worker-count { font-size: .72rem; color: #d7c69c; white-space: nowrap; }
++.gd-worker-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
++.gd-worker-actions > button { min-width: 0; white-space: normal; line-height: 1.2; }
++.gd-worker-footnote { padding: 9px 11px; border-left: 3px solid rgba(210, 170, 95, .6); background: rgba(0,0,0,.16); border-radius: 7px; }
++@keyframes gdLlamaBob { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-4px) rotate(1deg); } }
++@media (max-width: 380px) { .gd-worker-actions { grid-template-columns: 1fr; } .gd-trader-caravan-art { min-height: 76px; } }
++@media (prefers-reduced-motion: reduce) { .gd-trader-caravan-art span, .gd-trader-llama { animation: none; } }
++.gd-trader-caravan-art img { display: block; width: 100%; max-height: 172px; object-fit: contain; }
++.gd-trader-llama img { display: block; width: min(100%, 320px); height: auto; margin: 0 auto 8px; filter: drop-shadow(0 7px 5px rgba(0,0,0,.22)); }
+
+--- a/Arena-main/tests/run.ts
++++ b/Arena-main/tests/run.ts
+@@ -16,6 +16,7 @@
+ import './ext-save.test';
+ import './garden.test';
+ import './trade.test';
++import './workers-trader.test';
+ import './garden-art.test';
+ import './castle-evolution.test';
+ import './server.test';
+
+--- /dev/null
++++ Arena-main/tests/workers-trader.test.ts
+@@ -0,0 +1,109 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { newSave, normalizeSave } from '../shared/save';
++import { ensureExt } from '../shared/contract/v3';
++import {
++  activeConstruction, buyTraderOffer, collectWorkerTask, hasMine, refreshWanderingTrader,
++  sendWorker, TRADER_STAY_MS, type WorkerResult,
++} from '../shared/workers';
++
++const T0 = 1_800_000_000_000;
++const MIN = 60_000;
++const save = () => { const s = newSave(T0, 77123); s.res.gold = 50_000; return s; };
++const ok = (r: WorkerResult): void => assert.equal(r.ok, true, r.reason ?? 'işlem başarısız');
++
++test('Gezgin lama tüccarı planlanır, geldiğinde stok deterministiktir ve süre bitince ayrılır', () => {
++  const s = save();
++  refreshWanderingTrader(s, T0);
++  const wf = ensureExt(s).workforce;
++  assert.equal(wf.trader, null);
++  const arrival = wf.nextTraderAt;
++  assert.ok(arrival > T0);
++  refreshWanderingTrader(s, arrival - 1);
++  assert.equal(wf.trader, null);
++  refreshWanderingTrader(s, arrival);
++  assert.ok(wf.trader);
++  assert.equal(wf.trader!.leavesAt, arrival + TRADER_STAY_MS);
++  const snapshot = JSON.stringify(wf.trader!.offers);
++  refreshWanderingTrader(s, arrival + 1000);
++  assert.equal(JSON.stringify(wf.trader!.offers), snapshot);
++  refreshWanderingTrader(s, arrival + TRADER_STAY_MS);
++  assert.equal(wf.trader, null);
++});
++
++test('Gezgin tüccar işçi sözleşmesini ve nadir dekoru tek seferlik satar', () => {
++  const s = save();
++  refreshWanderingTrader(s, T0);
++  refreshWanderingTrader(s, ensureExt(s).workforce.nextTraderAt);
++  const trader = ensureExt(s).workforce.trader!;
++  const workerOffer = trader.offers.find(o => o.kind === 'worker')!;
++  const before = s.res.gold;
++  const hired = buyTraderOffer(s, workerOffer.id, T0 + 20 * MIN);
++  ok(hired);
++  assert.equal(ensureExt(s).workforce.workers.length, 1);
++  assert.equal(s.res.gold, before - workerOffer.price);
++  assert.equal(trader.offers.some(o => o.id === workerOffer.id), false);
++  assert.equal(buyTraderOffer(s, workerOffer.id, T0 + 21 * MIN).ok, false);
++
++  const assetOffer = trader.offers.find(o => o.kind === 'asset')!;
++  ok(buyTraderOffer(s, assetOffer.id, T0 + 22 * MIN));
++  if (assetOffer.kind === 'asset') assert.equal(ensureExt(s).world.assetInventory[assetOffer.asset], 1);
++});
++
++test('İşçi tarlaya gönderilir, erken toplama reddedilir ve hasat ambarına gelir', () => {
++  const s = save();
++  const wf = ensureExt(s).workforce;
++  wf.workers.push({ id: 'w-farm', name: 'Ekin', specialty: 'farmer', hiredAt: T0, missionsDone: 0, assignment: null });
++  const before = s.res.gold;
++  ok(sendWorker(s, 'w-farm', 'farm', T0));
++  assert.equal(s.res.gold, before - 25);
++  const assigned = wf.workers[0]!.assignment!;
++  assert.equal(collectWorkerTask(s, 'w-farm', assigned.readyAt - 1).ok, false);
++  const result = collectWorkerTask(s, 'w-farm', assigned.readyAt);
++  ok(result);
++  assert.equal(result.reward?.amount, 6);
++  assert.equal(wf.workers[0]!.assignment, null);
++  assert.equal(wf.workers[0]!.missionsDone, 1);
++});
++
++test('Madenci yalnızca maden kuruluysa gönderilir ve altın/öz üretir', () => {
++  const s = save();
++  const wf = ensureExt(s).workforce;
++  wf.workers.push({ id: 'w-mine', name: 'Kaya', specialty: 'miner', hiredAt: T0, missionsDone: 0, assignment: null });
++  assert.equal(hasMine(s), true, 'başlangıç üssünde maden var');
++  ok(sendWorker(s, 'w-mine', 'mine', T0));
++  const ready = wf.workers[0]!.assignment!.readyAt;
++  const beforeGold = s.res.gold;
++  const result = collectWorkerTask(s, 'w-mine', ready);
++  ok(result);
++  assert.equal(result.reward?.gold, 125);
++  assert.ok(s.res.gold > beforeGold - 35);
++});
++
++test('Usta şantiyeye gönderildiğinde inşaat süresini kısaltır', () => {
++  const s = save();
++  const building = s.farm.buildings.find(b => b.kind === 'barn')!;
++  building.upgrading = { toLevel: 2, startedAt: T0, endsAt: T0 + 60 * MIN };
++  const wf = ensureExt(s).workforce;
++  wf.workers.push({ id: 'w-build', name: 'Bora', specialty: 'builder', hiredAt: T0, missionsDone: 0, assignment: null });
++  const before = activeConstruction(s)[0]!.endsAt;
++  const result = sendWorker(s, 'w-build', 'construction', T0, building.id);
++  ok(result);
++  assert.equal(before - building.upgrading!.endsAt, 15 * MIN);
++  const ready = wf.workers[0]!.assignment!.readyAt;
++  assert.equal(collectWorkerTask(s, 'w-build', ready).ok, true);
++});
++
++test('İşçi ataması ve tüccar stoğu kayıt içe aktarımında korunur; bozuk görev ayıklanır', () => {
++  const s = save();
++  const wf = ensureExt(s).workforce;
++  wf.workers.push({ id: 'w-safe', name: 'Mira', specialty: 'farmer', hiredAt: T0, missionsDone: 2, assignment: { task: 'farm', startedAt: T0, readyAt: T0 + 10 * MIN } });
++  refreshWanderingTrader(s, T0);
++  refreshWanderingTrader(s, wf.nextTraderAt);
++  const raw = JSON.parse(JSON.stringify(s));
++  raw.ext.workforce.workers.push({ id: 'bad', name: 'x', specialty: 'slave', hiredAt: T0, missionsDone: 0, assignment: { task: 'steal', startedAt: T0, readyAt: T0 + 1000 } });
++  const loaded = normalizeSave(raw, T0 + 1);
++  assert.equal(loaded.ext!.workforce.workers.length, 1);
++  assert.equal(loaded.ext!.workforce.workers[0]!.assignment!.task, 'farm');
++  assert.ok(loaded.ext!.workforce.trader);
++});
+

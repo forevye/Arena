@@ -1,0 +1,10 @@
+ARENA MOBIL SAVAS YAMASI
+
+1) ARENA_KAPSAMLI_MOBIL_SAVAS_YAMASI.zip dosyasini acin.
+2) Icindeki Arena-main klasorunu GitHub projenizin ana Arena-main klasorunun uzerine kopyalayin.
+3) Dosya degistirme sorusuna izin verin.
+4) Proje kokunde npm ci ve npm run verify komutlarini calistirin.
+
+Degisen temel alanlar: savas kamera olceklemesi, mobil viewport, Arena pinch zoom/pan, Hisar Baskini pinch devam davranisi, otomatik grafik kalite kademesi, efekt/cizim bellek tahsisi ve arena zemini.
+
+Test notu: Bu oturumda TypeScript kaynak kontrolu basarili ve 514/514 test transpile uyumluluk kosusunda gecti. Vite build ve gercek Android cihaz testi bu ortamda yapilamadi. Ayrintilar ARENA_MOBIL_SAVAS_TAMIR_YAMASI_TR.md dosyasindadir.

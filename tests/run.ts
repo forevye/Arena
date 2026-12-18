@@ -16,6 +16,7 @@ import './battle-center.test';
 import './ext-save.test';
 import './garden.test';
 import './trade.test';
+import './workers-trader.test';
 import './garden-art.test';
 import './castle-evolution.test';
 import './server.test';
@@ -40,3 +41,5 @@ import './server-maint.test';
 import './defense.test';
 import './liveops.test';
 import './heroes.test';
+
+import './battle-camera.test';
