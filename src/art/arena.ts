@@ -11,7 +11,7 @@ import { hashStr, mulberry32, type Rng } from '../../shared/rng';
 // ThemeId'ler aynen korunur; her biri bir Dark Fantasy arenasıdır.
 interface Skin { abyss: string; a: string; b: string; lane: string; rift: string; flow: string; rune: string; stone: string }
 const SKINS: Record<ThemeId, Skin> = {
-  meadow: { abyss: '#14121A', a: '#3A3644', b: '#322F3B', lane: '#4E4858', rift: '#0E231E', flow: '#6FE3B0', rune: '#8CF0C8', stone: '#6E6879' }, // Kadim Mezarlık
+  meadow: { abyss: '#24170F', a: '#C68B4F', b: '#B97B43', lane: '#8B5D36', rift: '#174D5B', flow: '#70D4CF', rune: '#FFE0A0', stone: '#94785E' }, // Krallık Ahşap Arenası
   wheat: { abyss: '#190F0C', a: '#40302B', b: '#382924', lane: '#554038', rift: '#5E1806', flow: '#FFB23E', rune: '#FF8A3D', stone: '#79645D' }, // Kül Çorağı (lav)
   forest: { abyss: '#0E140F', a: '#2C382F', b: '#263128', lane: '#3F4C40', rift: '#182A0A', flow: '#A6E84A', rune: '#B7F25C', stone: '#606E62' }, // Cadı Bataklığı
   snow: { abyss: '#121A27', a: '#4A5870', b: '#424F66', lane: '#5F6F8A', rift: '#0D2542', flow: '#9FE6FF', rune: '#BDF0FF', stone: '#8491AB' }, // Buz Mezarı
@@ -115,14 +115,20 @@ export class ArenaBackdrop {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const lane = bridges.x.some(bx => i >= bx - bridges.w / 2 && i < bx + bridges.w / 2);
       const foe = j < h / 2;
-      let c = mix(lane ? p.lane : (i + j) % 2 ? p.a : p.b, foe ? '#7A1F2B' : '#2F5FA8', 0.14);
-      c = mix(mix(c, '#FFFFFF', foe ? 0 : 0.06), '#000000', rnd() * 0.14);
+      let c = mix(lane ? p.lane : (i + j) % 2 ? p.a : p.b, foe ? '#B94B46' : '#3976B8', 0.18);
+      c = mix(mix(c, '#FFFFFF', foe ? 0.015 : 0.075), '#000000', rnd() * 0.11);
       groundRect(ctx, cam, i + 0.025, j + 0.025, 0.95, 0.95, c);
       groundRect(ctx, cam, i + 0.025, j + 0.025, 0.95, 0.07, 'rgba(255,255,255,.08)');
       groundRect(ctx, cam, i + 0.025, j + 0.89, 0.95, 0.085, 'rgba(0,0,0,.24)');
-      if (rnd() < 0.1) {
+      // Ahşap damarları: statik katmanda bir kez çizilir, oyun karesi başına maliyet oluşturmaz.
+      if (rnd() < 0.34) {
+        const gx = i + 0.14 + rnd() * 0.28, gy = j + 0.22 + rnd() * 0.48, len = 0.22 + rnd() * 0.42;
+        line(ctx, cam, [[gx, gy], [gx + len * 0.55, gy + 0.025], [gx + len, gy + 0.055]], 'rgba(73,39,18,.22)', 0.9);
+        if (rnd() < 0.45) line(ctx, cam, [[gx + 0.08, gy + 0.11], [gx + len * 0.65, gy + 0.13]], 'rgba(255,226,174,.17)', 0.8);
+      }
+      if (rnd() < 0.07) {
         const x = i + 0.2 + rnd() * 0.2, y = j + 0.2 + rnd() * 0.2;
-        line(ctx, cam, [[x, y], [x + 0.25, y + 0.1], [x + 0.3, y + 0.35], [x + 0.55, y + 0.45]], 'rgba(0,0,0,.45)', 1.2);
+        line(ctx, cam, [[x, y], [x + 0.25, y + 0.1], [x + 0.3, y + 0.35], [x + 0.55, y + 0.45]], 'rgba(0,0,0,.35)', 1.1);
       }
     }
     for (let k = 0; k < 16; k++) groundCircle(ctx, cam, 0.8 + rnd() * (w - 1.6), 0.8 + rnd() * (h - 1.6), 0.3 + rnd() * 0.7, alpha(k % 3 ? '#000000' : p.flow, 0.07), null);
@@ -158,7 +164,7 @@ export class ArenaBackdrop {
     const p = SKINS[this.theme], cam = this.cam, { w, river } = ARENA;
     const x0 = Math.min(0, cam.unproject(0, 0).x - 1), x1 = Math.max(w, cam.unproject(this.widthPx, 0).x + 1);
     const s0 = cam.project(0, river.y0).y, s1 = cam.project(0, river.y1).y, depth = ctx.createLinearGradient(0, s0, 0, s1);
-    depth.addColorStop(0, '#050408'); depth.addColorStop(0.5, p.rift); depth.addColorStop(1, '#050408');
+    depth.addColorStop(0, mix(p.abyss, p.rift, 0.28)); depth.addColorStop(0.5, p.rift); depth.addColorStop(1, mix(p.abyss, p.rift, 0.28));
     ctx.fillStyle = depth; ctx.fillRect(0, s0, this.widthPx, s1 - s0);
     const reach = cam.scale * 0.9; // yarık ışığı kıyılara vurur
     for (const [edge, dy] of [[s0, -reach], [s1, reach]]) {
@@ -208,12 +214,14 @@ export class ArenaBackdrop {
   }
 }
 
-/** Sahanın tamamını (kale tepeleri dahil) alana sığdırır; 320px genişlikte de çalışır. top/bottom: HUD payı (px). */
+/** Sahanın tamamını kale zirvesi ve can çubuklarıyla güvenli pay içinde gösterir. */
 export function fitArenaCamera(cam: IsoCamera, widthPx: number, heightPx: number, top = 0, bottom = 0): void {
-  const over = 1.6, spanY = ARENA.h * cam.sinElev + over + 0.4, free = heightPx - top - bottom;
-  cam.scale = Math.min(widthPx / (ARENA.w + 0.4), free / spanY);
+  const head = 4.1, foot = 0.9, side = 0.55;
+  const free = Math.max(1, heightPx - top - bottom);
+  const rows = head + ARENA.h * cam.sinElev + foot;
+  cam.scale = Math.max(0.1, Math.min(widthPx / (ARENA.w + side * 2), free / rows) * 0.965);
   cam.ox = (widthPx - ARENA.w * cam.scale) / 2;
-  cam.oy = top + (free - spanY * cam.scale) / 2 + over * cam.scale;
+  cam.oy = top + (free - rows * cam.scale) / 2 + head * cam.scale;
 }
 
 export interface TowerDrawOpts {
